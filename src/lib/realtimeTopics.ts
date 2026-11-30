@@ -20,6 +20,7 @@ const TOPIC_DOMAINS: Array<[prefix: string, domains: QueryDomain[]]> = [
   ['settings.updated', ['settings', 'purchasing', 'suppliers', 'mrp', 'forecast', 'bakeplan', 'inventory', 'reports', 'finance']],
   ['item.', ['items', 'catalog', 'inventory', 'purchasing', 'mrp']],
   ['customer.', ['customers', 'orders']],
+  ['discount.', ['discounts']],
   ['supplier.', ['suppliers', 'purchasing', 'mrp']],
   ['forecast.', ['forecast', 'bakeplan', 'mrp']],
 ];

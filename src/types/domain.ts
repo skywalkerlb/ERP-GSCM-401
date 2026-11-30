@@ -342,7 +342,7 @@ export interface SaleLineInput {
   item_id: number; qty: number; condition?: StockCondition;
   /** 0-100, per-line discount */ discount_pct?: number;
 }
-export interface OrderDiscount { type: 'pct' | 'amount'; value: number }
+export interface OrderDiscount { type: 'pct' | 'amount'; value: number; code?: string }
 export interface Payment { method: PaymentMethod; tendered?: number }
 
 export interface CompleteSaleParams extends WithAt {

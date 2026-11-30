@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-20.** Independent business registration is live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Visitors create an email/password account and business as owner without a setup code or verification email. Login uses compact links and expandable demo access; each business has a shareable shop link and independent roles/data.
+**As of 2026-11-30.** Discount Codes is prepared on branch `codex/discount-codes` below Barcode Labels for owners/admins/managers, with create/edit/deactivate and database-backed POS verification: tenant catalog, manager save RPC, cashier resolver, seeded defaults, authoritative rates and stale-preview rejection. Migration and rollback role/tenant suite pass in isolated PGlite with actual application helpers and minimal fixtures; full inventory/accounting sale integration remains untested. Management/POS browser checks (desktop/mobile, both themes), build/design checks and all 106 JavaScript tests pass. No Supabase migration or live-site publication occurred; the feature is being pushed to a review branch because main auto-publishes. Independent business registration remains live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/).
 - Permanent `wzsbtfzettxpczgulibd` and disposable demo `wnsimxaopjqwiajbiina` have all 30 migrations and current People/onboarding functions. Registration is enabled only on the real backend; both projects require private-only Realtime channels.
 - Existing records, memberships and Auth credentials were preserved. Private backups were restored and migrated locally; fingerprints across all 73 original public/Auth tables matched before/after hosted migration. Backups/proofs are retained in ignored `.env.tenancy-backups/20261119-multibusiness/`.
 - Public live signup created two independent businesses, switched between them and verified shop isolation; only temporary fixtures were removed. All six live demo roles pass entry, refresh and exit. Valid private channels subscribe; foreign topics and legacy public channels are rejected.
@@ -12,17 +12,63 @@
 - Final feature release `803ffdd` published successfully in Pages run `44671980753`, including mobile selectors and safe access-fallback refresh. Former backend was retired by a separate authorized operation; reset guards retain its ID. Staff invitation SMTP remains deferred.
 
 ## In-flight Work
-- None. Implementation, Supabase rollout, final browser validation and GitHub Pages publication are complete. Local main includes the feature and preserved concurrent deployment/retirement records.
+- Discount work is prepared for GitHub on `codex/discount-codes`; local package/tooling changes are excluded from the feature commit. Hosted migration/live publication remain pending.
 
 ## Next Steps
+0. Review/merge `codex/discount-codes` after backend readiness. Before hosted publication, rehearse both discount migrations and `scripts/verify/managed_discounts.sql` against a fully migrated disposable Supabase database; verify complete_sale inventory/accounting integration there.
 1. Open Create a business from login, or sign in to an existing business and use the Business selector to create/switch businesses.
 2. Owners configure locations, suppliers, items/recipes and opening stock/accounting balances; assign staff in People after SMTP is configured.
 3. Retain private migration/cleanup backups. Forecast and usage-based purchasing metrics need real history; demo reset scheduling remains out of scope.
 
 ## Open Questions for the User
-- Project due date remains unspecified; no business-registration decisions are pending.
+- No GitHub publishing decisions remain; use a review branch until the backend migrations are applied. No backend discount decisions remain. Codes have no dates/usage limits; checkout rejects stale or forged submitted rates and asks the cashier to reapply. Project due date remains unspecified.
 
 ## Recent Changes
+### 2026-11-30: Prepare discount changes for GitHub push (Codex)
+- **What:** Prepared the complete discount feature, capitalization updates, migration files, tests and docs on `codex/discount-codes`.
+- **Why:** The user requested pushing this work to GitHub.
+- **How:** Confirmed origin/main matches the local base, retained prior validation and used a review branch because main triggers live publication before pending backend migrations. Excluded unrelated local Supabase CLI/package and runtime launcher changes; used the documented noreply commit email.
+- **Files:** Discount feature, POS integration, nav/routes, query helpers, discount verification scripts, migrations, README, CONTRACT, PROGRESS and archive.
+- **Preferences learned:** None
+- **Correction sweep:** N/A
+- **Rework:** None
+- **Validation:** Existing build/typecheck/design lint, 106 JS tests, both-theme browser checks and isolated PGlite migration/role tests pass. No implementation changed in this publishing step.
+- **Follow-ups:** Apply/rehearse migrations before merging into auto-published main; live Supabase deployment is not part of this push. Existing approved Title Case exception retained.
+
+### 2026-11-30: Add Discount Codes management below Barcode Labels (Codex)
+- **What:** Added a manager-level Discount Codes page with add/edit/deactivate, case-insensitive unique codes, percentages and active status; POS now verifies managed codes from the database.
+- **Why:** Owners and managers need a place to create codes immediately below Barcode Labels.
+- **How:** Shared Glazed page/table/dialog/fields, manager nav/route gate, tenant RLS, executor-owned save/resolve RPCs, three seeded defaults per business, realtime list invalidation and checkout revalidation with stale-rate rejection. Late POS validation responses are ignored after field/reset changes.
+- **Files:** src/features/discounts/, POS discount helpers/page, app nav/routes, query keys/topics, migration 20261130000002, managed SQL/access/browser/totals checks, README, CONTRACT, PROGRESS and archive.
+- **Preferences learned:** Discount Codes sits directly below Barcode Labels for owner/admin/manager access; Title Case names retained (README §8.1/§8.2/§8.5).
+- **Correction sweep:** Replaced the fixed browser code whitelist with database resolution; legacy SQL entry delegates to the managed rollback suite.
+- **Rework:** Preserved earlier discount/manual-override implementation and local tooling. Added stale-rate rejection to avoid charging a rate changed since POS preview.
+- **Validation:** Build/typecheck/design lint, 106 JS tests and full browser suite pass; browser covers manager creation/edit/activation/custom-code checkout, owner/admin/manager access and cashier route denial. Desktop/mobile and both themes visually reviewed. Actual new migration and rollback suite pass in isolated PGlite using real tenant/role/event helpers with minimal Auth/profile fixtures and a stubbed sale-posting dependency.
+- **Design review:** Glazed tokens/components, labels/focus, semantic statuses and one primary action retained. Approved Title Case exception extended to management page/nav; no other deviations.
+- **Follow-ups:** Rehearse complete Supabase chain and sale inventory/accounting integration before applying both discount migrations/publishing. Concurrent lock contention remains untested. No hosted data, schema or deployments changed.
+
+### 2026-11-30: Capitalize discount control names (Codex)
+- **What:** Renamed both manual fields to Manual Discount Override; capitalized Discount Code, Discount Type, Percent Off and Dollars Off.
+- **Why:** The user requested capitals in names consistently.
+- **How:** Updated visible source labels and matching browser selectors; recorded the Title Case preference and approved sentence-case exception in README.
+- **Files:** POS page, browser selectors, README.md, PROGRESS.md and progress archive.
+- **Preferences learned:** UI names use Title Case (README §8.2); discount label exception recorded in §8.1.
+- **Correction sweep:** Searched the entire project; updated all five discount label spellings, including both manual-entry controls and browser references. Historical changelogs retained.
+- **Rework:** Corrected sentence-case discount labels from the previous implementation.
+- **Validation:** Text-only update with shared Glazed controls and both-theme styles preserved; no colors, sizes or behavior changed. Typecheck, design lint and whitespace checks pass.
+- **Follow-ups:** Existing discount migration/publication steps remain.
+
+### 2026-11-30: Add verified POS discount codes and manual override labels (Codex)
+- **What:** Added Employee Discount (20%), Black Friday (25%) and National Donut Day (10%) code entry; renamed manual controls.
+- **Why:** The user wants verified codes instead of typing routine discount amounts.
+- **How:** Case-insensitive catalog, explicit apply/remove, no manual stacking, checkout/reset integration and authoritative SQL validation retaining cashier/tenant boundaries.
+- **Files:** POS page/styles/discount catalog, domain types, new migration, discount tests/SQL, README, CONTRACT, PROGRESS and archive.
+- **Preferences learned:** Three specified codes/rates and “Manual discount override” labeling (README §8.5).
+- **Correction sweep:** Searched POS discount fields; renamed both order and per-item manual entry. Existing receipt/refund discount totals remain intact.
+- **Rework:** None
+- **Validation:** Six unit/parity tests, build, design lint and full browser regressions pass, including codes, invalid-code payment blocking, removal/reset and both themes at desktop/mobile. Visually reviewed screenshots. Checkout requests carry each verified code/rate, contain no manual line discount, and preserve state after a declined payment. SQL suite authored but not executed (no local PostgreSQL test connection). Glazed components/tokens, visible labels/focus and one primary action retained; no design exceptions.
+- **Follow-ups:** Run the SQL suite on a migrated test database and apply migration before frontend publication; no hosted changes made.
+
 ### 2026-11-20: Implement and deploy independent business registration (Codex)
 - **What:** Shipped public owner registration, independent businesses/memberships, switching, shareable shops and a compact login with expandable demo access.
 - **Why:** Anyone needs to create their own business from login, with fewer words on the screen.
@@ -85,46 +131,6 @@
 - **Rework:** None.
 - **Design review:** Final design lint passed. Reviewed Glazed component props, light/dark screenshots, one primary action per view/dialog, semantic status tones, sentence-case voice, field labels, shared focus rings, dialog focus trap/return and close-button aria-label. No new deviations. Existing README §8.1 exceptions retained: Barcode Labels capitalization and sidebar Glazed! punctuation.
 - **Follow-ups:** Backend/UI integrated; both themes visually reviewed and browser tested. No design exceptions.
-
-### 2026-11-19: Clean permanent business database (Codex)
-- **What:** Removed all reviewed sample business records and eight seeded Auth identities; preserved three genuine accounts/passwords, profiles/customer links, business name and permanent owner claim.
-- **Why:** Start a real business with an empty catalog, shops, stock and history; keep public demo populated.
-- **How:** Restored private PostgreSQL backup locally; rehearsed exact cleanup/rollback; matched all table fingerprints under exclusive write/signup locks before atomic cleanup. Verified all removed-data tables empty, genuine passwords identical, owner registration closed and public demo unchanged.
-- **Files:** scripts/admin cleanup runner/SQL, location migration/UI, README, CONTRACT, PROGRESS; private ignored backup/manifests.
-- **Preferences learned:** Empty business, preserve real access, owner/admin location settings; sample data only in public demo.
-- **Correction sweep:** Removed misleading simulated-data claims from real About and clarified empty portal menu.
-- **Rework:** Merged concurrent public-demo deployment without losing its seed fix; installed PostgreSQL tools; local restore reported only pre-existing public schema. Initial live fingerprint guard rolled back safely because timezones serialized timestamps differently; normalized comparisons to UTC, rehearsed and succeeded.
-- **Follow-ups:** Owner enters real locations/master data/opening balances; configure SMTP. Live catalog and report views verified empty; final startup copy/UTC fingerprint fix published with this handoff. No new design exceptions.
-
-### 2026-11-19: Restore separate public demo backend (Codex)
-- **What:** Created and populated separate disposable demo `wnsimxaopjqwiajbiina`; configured all role accounts, migrations, Edge Functions, Auth and Actions secrets.
-- **Why:** Visitors need credential-free demo access using isolated sample data.
-- **How:** Paused unused former backend with authorization, retaining data and both persistent-project guards. Completed 210-day replay with no failed events and reconciled inventory/accounting. All 377 JS/TS tests, build/typechecks, design lint, both-theme browser regressions, five rollback SQL suites and public six-role/session/retry checks pass. Pages run `44642873404` succeeded; final documentation deployment `44643203905` published `ed727f2` successfully; 81 published JS assets use intended backends and exclude the demo service key. Applied the integrated location migration to demo (26 total).
-- **Files:** scripts/seed/run.ts, README.md, supabase/CONTRACT.md, PROGRESS.md and archive; hosted configuration and ignored local settings.
-- **Preferences learned:** Pause unused former backend to free the demo slot; finish task validation before deployment.
-- **Correction sweep:** Recorded deployment sequencing in README §8.4; used an isolated checkout, then integrated the validated/published location release without dropping either change. Existing automatic main publishing remains intact.
-- **Rework:** Fixed fresh Auth-created customer collision by linking seeded customer/profile atomically without deleting records. Verified the actual seed function on fresh and repeated execution. Installed declared browser dependencies and used system Chrome.
-- **Follow-ups:** Demo activation complete; automatic reset scheduling remains out of scope. No new UI changes or design exceptions in demo restoration.
-
-### 2026-11-18: Verify owner signup without email confirmation (Codex)
-- **What:** Re-saved disabled hosted email confirmation on real project `wzsbtfzettxpczgulibd` and verified immediate signup.
-- **Why:** User is creating the owner account and explicitly does not want email-verification setup now.
-- **How:** Public settings already showed confirmation disabled; enforced mailer_autoconfirm=true through management API. Temporary public email/password signup returned an immediate session with auto-confirmed Auth email and ordinary customer role; fixture account/customer removed. No pending unconfirmed password accounts, no owner claim, no email sent. Owner setup remains available.
-- **Files:** README.md, supabase/CONTRACT.md, PROGRESS.md and progress archive; hosted Auth configuration.
-- **Preferences learned:** Owner signup requires no verification email or SMTP prerequisite (README §8.5).
-- **Correction sweep:** Checked local Auth config, owner signup, endpoint and database Auth checks, hosted settings and current docs. Auth auto-confirm satisfies existing server checks; no code/migration change needed.
-- **Rework:** None. No UI changes or design exceptions.
-- **Follow-ups:** User refreshes owner setup and retries; obtain exact error if it persists. No frontend deployment is required for this hosted setting. SMTP deferred; separate demo remains capacity-blocked.
-
-### 2026-11-17: Promote selected Supabase project to real backend (Codex)
-- **What:** Promoted `wzsbtfzettxpczgulibd`, disabled seeded public identities and demo entry, deployed missing migrations/functions and updated local/GitHub configuration.
-- **Why:** User explicitly corrected the project ID and confirmed it must be the real backend.
-- **How:** Preserved business records; banned eight seeded identities, randomized passwords and revoked sessions/access. Applied six pending migrations including the integrated upstream MRP/customer-pickup release, set APP_URL/DEMO_MODE/private setup code, deployed People/onboarding and configured Auth. 377 combined tests, build/typechecks and design lint pass; live rollback SQL suites and setup availability pass. No real owner claim or email sent.
-- **Files:** Shared protected-project helper, browser backend selection, demo/seed scripts/tests, README, CONTRACT, PROGRESS/archive; ignored local env and hosted configuration.
-- **Preferences learned:** Selected project is real; former backend remains protected (README §8.5).
-- **Correction sweep:** Swept all active project-ID references, frontend/build secrets, CLI link, reset/seed/prep guards, backend account access and current docs. Historical logs retained.
-- **Rework:** Decoded existing CLI keychain format for management API login. Preserved concurrent MRP/customer-pickup changes. Fixed initial Pages verification failure by installing seed test dependencies in CI. No new design exceptions; approved Barcode Labels/Glazed! exceptions retained.
-- **Follow-ups:** Pages run `44139328298` succeeded and live bundle checks pass. Owner completes setup using private code; configure SMTP. Demo requires a separate disposable project.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

@@ -207,8 +207,15 @@ try {
         { user },
       );
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
     const errors = [];
     let placed = null;
+    let postedSale = null;
+    let managedCodes = [
+      { id: '11111111-0000-4000-8000-000000000001', code: 'EMPGlazed', name: 'Employee Discount', percent: 20, is_active: true },
+      { id: '11111111-0000-4000-8000-000000000002', code: 'BLKFRI25', name: 'Black Friday', percent: 25, is_active: true },
+      { id: '11111111-0000-4000-8000-000000000003', code: 'DonutDay10', name: 'National Donut Day', percent: 10, is_active: true },
+    ];
     let failCatalog = false;
     let hideCatalog = false;
     page.on("pageerror", (e) => errors.push(e.message));
@@ -250,6 +257,27 @@ try {
         result = url.search.includes("kind=eq.shop")
           ? shops.slice(0, 2)
           : shops;
+      else if (name === "discount_codes") result = managedCodes;
+      else if (name === "save_discount_code") {
+        assert.equal(role, "manager");
+        const body = req.postDataJSON();
+        const id = body.p_id ?? '11111111-0000-4000-8000-000000000004';
+        if (managedCodes.some(code => code.id !== id && code.code.toLowerCase() === body.p_discount.code.toLowerCase()))
+          return route.fulfill({ status: 409, json: { code: "23505", message: "duplicate" }, headers: { "access-control-allow-origin": "*" } });
+        managedCodes = [...managedCodes.filter(code => code.id !== id), { ...body.p_discount, id }];
+        result = id;
+      }
+      else if (name === "resolve_discount_code") {
+        const code = managedCodes.find(code => code.is_active && code.code.toLowerCase() === req.postDataJSON().p_code.trim().toLowerCase());
+        if (!code) return route.fulfill({ status: 400, json: { message: "Code not recognized. Check the code and try again." }, headers: { "access-control-allow-origin": "*" } });
+        result = code;
+      }
+      else if (name === "complete_sale") {
+        postedSale = req.postDataJSON();
+        return route.fulfill({ status: 400, json: { message: "Test payment declined" }, headers: { "access-control-allow-origin": "*" } });
+      }
+      else if (name === "app_settings") result = { day_old_markdown_pct: 0.5, default_tax_rate: 0.0725, business_name: "Glazed" };
+      else if (name === "v_item_availability") result = parents.map(item => ({ item_id: item.id, location_id: 1, on_hand: 100, on_hand_fresh: 100, on_hand_day_old: 0 }));
       else if (name === "items") result = [...parents, component];
       else if (name === "bom_lines")
         result = parents.map((p) => ({
@@ -355,6 +383,74 @@ try {
           theme,
         );
       }
+      const stockLinks = await page.locator('nav[aria-label="Main"] a').allTextContents();
+      assert.equal(stockLinks.indexOf("Discount Codes"), stockLinks.indexOf("Barcode Labels") + 1);
+      await page.getByRole("link", { name: "Discount Codes", exact: true }).click();
+      await page.getByRole("heading", { name: "Discount Codes", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Add Discount Code", exact: true }).click();
+      const discountDialog = page.getByRole("dialog");
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await discountDialog.getByText("Enter a name of 1–100 characters.", { exact: true }).waitFor();
+      await discountDialog.getByLabel("Name", { exact: false }).fill("Weekend Special");
+      await discountDialog.getByLabel("Discount Code", { exact: false }).fill("WEEKEND15");
+      await discountDialog.getByLabel("Percent Off", { exact: false }).fill("15");
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).click();
+      await discountDialog.getByLabel("Percent Off", { exact: false }).fill("17.5");
+      await discountDialog.getByLabel("Active", { exact: true }).uncheck();
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await page.getByRole("table", { name: "Discount Codes", exact: true }).getByText("Inactive", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).click();
+      await discountDialog.getByLabel("Active", { exact: true }).check();
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await discountDialog.waitFor({ state: "hidden" });
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const theme of ["light", "dark"]) {
+          if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+            await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+          assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
+          await page.screenshot({ path: `/private/tmp/glazed-discounts-${width}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${appOrigin}/pos`);
+      await page.getByRole("button", { name: /^Add Parent 1/ }).click();
+      await page.getByLabel("Percent Off", { exact: true }).fill("5");
+      for (const [code, name, percent, total] of [["EMPGlazed", "Employee Discount", 20, "1.72"], ["BLKFRI25", "Black Friday", 25, "1.61"], ["DonutDay10", "National Donut Day", 10, "1.93"], ["WEEKEND15", "Weekend Special", 17.5, "1.77"]]) {
+        await page.getByLabel("Discount Code", { exact: true }).fill(` ${code.toLowerCase()} `);
+        await page.getByRole("button", { name: "Apply code", exact: true }).click();
+        await page.getByText(`${name}: ${percent}% off`, { exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Percent Off", { exact: true }).isDisabled(), true);
+        assert.equal(await page.getByLabel("Percent Off", { exact: true }).inputValue(), "");
+        await page.getByRole("button", { name: `Charge $${total}`, exact: true }).click();
+        await page.getByRole("button", { name: "Complete sale", exact: true }).click();
+        await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Test payment declined" }).waitFor();
+        assert.deepEqual(postedSale.p_order_discount, { type: "pct", value: percent, code });
+        assert.equal(postedSale.p_lines.some(line => line.discount_pct > 0), false);
+        await page.getByRole("button", { name: "Back", exact: true }).click();
+        await page.getByRole("button", { name: "Remove code", exact: true }).click();
+        assert.equal(await page.getByLabel("Discount Code", { exact: true }).inputValue(), "");
+      }
+      await page.getByLabel("Discount Code", { exact: true }).fill("INVALID");
+      await page.getByRole("button", { name: "Apply code", exact: true }).click();
+      await page.getByText("Code not recognized. Check the code and try again.", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: /^Charge/ }).isDisabled(), true);
+      await page.getByLabel("Discount Code", { exact: true }).fill("EMPGlazed");
+      await page.getByLabel("Discount Code", { exact: true }).press("Enter");
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const theme of ["light", "dark"]) {
+          if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+            await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+          assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
+          await page.screenshot({ path: `/private/tmp/glazed-pos-${width}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.getByRole("button", { name: "Clear", exact: true }).click();
+      assert.equal(await page.getByLabel("Discount Code", { exact: true }).inputValue(), "");
     } else {
       await page
         .getByRole("button", { name: "Add Parent 1 to cart" })
@@ -421,7 +517,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast" : "stock locations/pickup/order confirmation/error handling"} passed`,
+      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast/discount management/POS" : "stock locations/pickup/order confirmation/error handling"} passed`,
     );
     await context.close();
   }
@@ -497,8 +593,14 @@ try {
         assert.equal(await page.getByLabel("Location", { exact: true }).count(), 0);
         await page.screenshot({ path: `/private/tmp/glazed-location-${role}-${theme}.png`, fullPage: true });
       }
+      await page.getByRole("link", { name: "Discount Codes", exact: true }).click();
+      await page.getByRole("heading", { name: "Discount Codes", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Add Discount Code", exact: true }).click();
+      await page.getByRole("dialog").getByLabel("Discount Code", { exact: false }).waitFor();
+      await page.screenshot({ path: `/private/tmp/glazed-discount-editor-${role}-${theme}.png`, fullPage: true });
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       assert.deepEqual(errors, []);
-      console.log(`${role} ${theme}: empty-business location setup and role visibility passed`);
+      console.log(`${role} ${theme}: location setup and discount-management access passed`);
       await context.close();
     }
   }
@@ -561,6 +663,10 @@ try {
     assert.equal(await page.getByLabel("Business", { exact: true }).inputValue(), original.business_id);
     assert.equal(profileHeaders.at(-1), original.business_id);
     assert.equal(await page.getByRole("link", { name: "People", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Discount Codes", exact: true }).count(), 0);
+    await page.goto(`${appOrigin}/discount-codes`);
+    await page.waitForURL(appOrigin + "/pos");
+    assert.equal(await page.getByRole("button", { name: "Add Discount Code", exact: true }).count(), 0);
     console.log("Existing account creates independent business, selects new owner context and switches back to cashier context");
     await context.close();
   }

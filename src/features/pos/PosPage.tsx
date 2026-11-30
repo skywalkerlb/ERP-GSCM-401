@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, Skeleton, Tabs, TextField, useToast } from '@/components';
@@ -10,6 +10,8 @@ import { rpc, rpcErrorMessage } from '@/lib/rpc';
 import type { OrderDiscount, Payment, StockCondition } from '@/types/domain';
 import { invalidateSelling, stockFor, useAvailability, useCustomerOptions, useSellableItems, useSellSettings, type SellableItem } from './api';
 import { computeTotals, splitMessage, toNumber, unitPriceFor } from './calc';
+import { codeOrderDiscount, type DiscountCode } from './discounts';
+import { resolveDiscountCode } from '@/features/discounts/api';
 import { CustomerPicker } from './CustomerPicker';
 import { PaymentDialog } from './PaymentDialog';
 import { QtyStepper } from './QtyStepper';
@@ -27,6 +29,7 @@ interface CartLine {
 }
 
 const lineKey = (itemId: number, condition: StockCondition) => `${itemId}:${condition}`;
+// ds-exception: discount control names use Title Case at the user’s request (README §8.1).
 const OTHER = 'Other';
 
 export default function PosPage() {
@@ -45,6 +48,11 @@ export default function PosPage() {
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [discType, setDiscType] = useState<'pct' | 'amount'>('pct');
   const [discValue, setDiscValue] = useState('');
+  const [codeInput, setCodeInput] = useState('');
+  const [appliedCode, setAppliedCode] = useState<DiscountCode | null>(null);
+  const [codeError, setCodeError] = useState('');
+  const [codeBusy, setCodeBusy] = useState(false);
+  const codeRequest = useRef(0);
   const [payOpen, setPayOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraLoaded, setCameraLoaded] = useState(false);
@@ -71,7 +79,7 @@ export default function PosPage() {
     );
   }, [items, search, category]);
 
-  const orderDiscount: OrderDiscount | null = toNumber(discValue) > 0 ? { type: discType, value: toNumber(discValue) } : null;
+  const orderDiscount: OrderDiscount | null = appliedCode ? codeOrderDiscount(appliedCode) : toNumber(discValue) > 0 ? { type: discType, value: toNumber(discValue) } : null;
   const totals = useMemo(
     () =>
       computeTotals(
@@ -80,8 +88,35 @@ export default function PosPage() {
         taxRate,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, markdown, discType, discValue, taxRate],
+    [lines, markdown, discType, discValue, appliedCode, taxRate],
   );
+
+  async function applyCode() {
+    const request = ++codeRequest.current;
+    setCodeBusy(true);
+    setAppliedCode(null);
+    setCodeError('');
+    try {
+      const discount = await resolveDiscountCode(codeInput);
+      if (request !== codeRequest.current) return;
+      setAppliedCode(discount);
+      setCodeInput(discount.code);
+      setDiscValue('');
+      setLines((current) => current.map((line) => ({ ...line, discountPct: 0 })));
+    } catch (error) {
+      if (request === codeRequest.current) setCodeError(rpcErrorMessage(error));
+    } finally {
+      if (request === codeRequest.current) setCodeBusy(false);
+    }
+  }
+
+  function clearCode() {
+    codeRequest.current += 1;
+    setCodeBusy(false);
+    setCodeInput('');
+    setAppliedCode(null);
+    setCodeError('');
+  }
 
   const addItem = useCallback(
     (item: SellableItem, preferred?: StockCondition) => {
@@ -139,6 +174,7 @@ export default function PosPage() {
   const remove = (key: string) => setLines((cur) => cur.filter((l) => l.key !== key));
 
   function clearSale() {
+    clearCode();
     setLines([]);
     setCustomerId(null);
     setDiscValue('');
@@ -161,6 +197,7 @@ export default function PosPage() {
         customer_id: customerId,
       }),
     onSuccess: (res) => {
+      clearCode();
       invalidateSelling(qc);
       toast.success('Sale completed', `${res.receipt_no} for ${formatMoney(res.total)}`);
       setLines([]);
@@ -360,7 +397,8 @@ export default function PosPage() {
                         <QtyStepper size="lg" label={`Quantity of ${l.item.name}`} value={l.qty} onChange={(n) => patch(l.key, { qty: n })} />
                         <TextField
                           className="pos-line__disc"
-                          label="Discount %"
+                          label="Manual Discount Override (%)"
+                          disabled={Boolean(appliedCode)}
                           type="number"
                           inputMode="decimal"
                           min={0}
@@ -394,27 +432,56 @@ export default function PosPage() {
               </ul>
             )}
 
-            <div className="pos-disc">
-              <Select
-                label="Order discount"
-                value={discType}
-                onChange={(e) => setDiscType(e.target.value as 'pct' | 'amount')}
-                options={[
-                  { value: 'pct', label: 'Percent (%)' },
-                  { value: 'amount', label: 'Amount ($)' },
-                ]}
-              />
-              <TextField
-                label={discType === 'pct' ? 'Percent off' : 'Dollars off'}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                placeholder="0"
-                value={discValue}
-                onChange={(e) => setDiscValue(e.target.value)}
-              />
+            <div className="pos-code">
+              <div className="pos-code__entry">
+                <TextField
+                  label="Discount Code"
+                  value={codeInput}
+                  autoComplete="off"
+                  spellCheck={false}
+                  error={codeError}
+                  hint={codeInput.trim() && !appliedCode ? 'Apply the code before taking payment, or clear this field.' : undefined}
+                  onChange={(e) => {
+                    codeRequest.current += 1;
+                    setCodeBusy(false);
+                    setCodeInput(e.target.value);
+                    setAppliedCode(null);
+                    setCodeError('');
+                  }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCode(); } }}
+                />
+                <Button onClick={() => void applyCode()} disabled={codeBusy || !codeInput.trim()}>{codeBusy ? 'Checking' : 'Apply code'}</Button>
+              </div>
+              {appliedCode && <Alert tone="success" title={`${appliedCode.name}: ${appliedCode.percent}% off`} action={<Button size="sm" onClick={clearCode}>Remove code</Button>} />}
+              <p className="text-body-sm gz-muted">Use a discount code or a manual override. They cannot be combined.</p>
             </div>
+
+            <fieldset className="pos-override" disabled={Boolean(appliedCode)}>
+              <legend className="text-body-strong">Manual Discount Override</legend>
+              <div className="pos-disc">
+                <Select
+                  label="Discount Type"
+                  disabled={Boolean(appliedCode)}
+                  value={discType}
+                  onChange={(e) => setDiscType(e.target.value as 'pct' | 'amount')}
+                  options={[
+                    { value: 'pct', label: 'Percent (%)' },
+                    { value: 'amount', label: 'Amount ($)' },
+                  ]}
+                />
+                <TextField
+                  label={discType === 'pct' ? 'Percent Off' : 'Dollars Off'}
+                  disabled={Boolean(appliedCode)}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  placeholder="0"
+                  value={discValue}
+                  onChange={(e) => setDiscValue(e.target.value)}
+                />
+              </div>
+            </fieldset>
 
             <dl className="pos-totals">
               <div>
@@ -442,7 +509,7 @@ export default function PosPage() {
               variant="primary"
               size="lg"
               className="pos-charge"
-              disabled={!isShop || lines.length === 0}
+              disabled={!isShop || lines.length === 0 || Boolean(codeInput.trim() && !appliedCode)}
               onClick={() => {
                 sale.reset();
                 setPayOpen(true);
