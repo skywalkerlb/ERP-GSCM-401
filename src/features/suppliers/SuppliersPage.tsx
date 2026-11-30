@@ -40,7 +40,6 @@ export default function SuppliersPage() {
       <PageHeader
         title="Suppliers"
         breadcrumb={[{ label: 'Buy' }, { label: 'Suppliers' }]}
-        subtitle="Who you buy from, on what terms, and how they perform."
         actions={<><Button icon="chart" onClick={() => navigate('/suppliers/scorecard')}>Scorecard</Button><Button variant="primary" icon="plus" onClick={() => setEditing('new')}>New supplier</Button></>}
       />
       {suppliersQ.error && <ErrorAlert error={suppliersQ.error} onRetry={() => void suppliersQ.refetch()} />}

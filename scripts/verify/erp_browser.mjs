@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { supplierScorecardWindow } from "../../src/features/suppliers/scorecard.ts";
 
 // UI integration tests with a local mocked Supabase API. SQL suites separately
 // verify real database authorization, netting and component consumption.
@@ -250,6 +251,22 @@ try {
         result = url.search.includes("kind=eq.shop")
           ? shops.slice(0, 2)
           : shops;
+      else if (name === "suppliers") result = [{ id: 1, code: "SUP", name: "Test Supplier", is_active: true, terms_label: "Net 30", terms_days: 30, quoted_lead_time_days: 3 }];
+      else if (name === "v_supplier_scorecard") result = [{ supplier_id: 2, code: "SUP2", name: "Second Supplier", po_count: 2, score: 70, rating: "replace", avg_actual_lead_days: 10, avg_quoted_lead_days: 7, amount_owed: 0, overdue_amount: 0 }, { supplier_id: 1, code: "SUP", name: "Test Supplier", terms_label: "Net 30", quoted_lead_time_days: 3, po_count: 2, score: 82, rating: "watch", on_time_rate: 0.5, fill_rate: 0.75, avg_actual_lead_days: 4, avg_quoted_lead_days: 3, amount_owed: 0, overdue_amount: 0, next_due_date: null }];
+      else if (name === "purchase_orders" && url.searchParams.get("select") === "id,supplier_id,sent_on,quoted_lead_days") {
+        assert.equal(url.searchParams.get("status"), 'in.(received,closed)');
+        assert.equal(url.searchParams.get("sent_on"), `gte.${supplierScorecardWindow().from}`);
+        result = [
+          { id: 1, supplier_id: 1, sent_on: '2026-11-01', quoted_lead_days: 3 },
+          { id: 2, supplier_id: 1, sent_on: '2026-11-01', quoted_lead_days: 3 },
+          { id: 3, supplier_id: 2, sent_on: '2026-11-01', quoted_lead_days: 9 },
+          { id: 4, supplier_id: 2, sent_on: '2026-11-01', quoted_lead_days: 5 },
+        ];
+      }
+      else if (name === "po_receipts" && url.searchParams.get("select") === "po_id,received_on") result = [
+        { po_id: 1, received_on: '2026-11-03' }, { po_id: 1, received_on: '2026-11-08' },
+        { po_id: 2, received_on: '2026-11-07' }, { po_id: 3, received_on: '2026-11-11' },
+      ];
       else if (name === "items") result = [...parents, component];
       else if (name === "bom_lines")
         result = parents.map((p) => ({
@@ -355,6 +372,57 @@ try {
           theme,
         );
       }
+      await page.goto(`${appOrigin}/suppliers`);
+      await page.getByRole("heading", { name: "Suppliers", exact: true }).waitFor();
+      assert.equal(await page.getByText("Who you buy from, on what terms, and how they perform.", { exact: true }).count(), 0);
+      await page.getByRole("button", { name: "Scorecard", exact: true }).click();
+      await page.getByRole("heading", { name: "Supplier scorecard", exact: true }).waitFor();
+      const overallLead = page.locator('.gz-stat').filter({ has: page.getByText('Average Actual Lead Time', { exact: true }) });
+      await overallLead.getByText('6.0 days', { exact: true }).waitFor();
+      assert.equal(await page.locator('.gz-grid-stats > .gz-stat').count(), 5);
+      assert.ok((await overallLead.innerText()).includes(`Quoted Lead Time: 5.0 days`));
+      assert.ok((await overallLead.innerText()).includes(supplierScorecardWindow().label));
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const theme of ["light", "dark"]) {
+          if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+            await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+          const guides = page.locator('.recharts-reference-line');
+          await guides.filter({ hasText: 'Watch' }).waitFor();
+          await guides.filter({ hasText: 'Excellent' }).waitFor();
+          assert.equal(await guides.count(), 2);
+          const guideLines = guides.locator('line');
+          const y = [];
+          for (let index = 0; index < 2; index++) {
+            const line = guideLines.nth(index);
+            assert.equal(await line.getAttribute('y1'), await line.getAttribute('y2'));
+            y.push(Number(await line.getAttribute('y1')));
+          }
+          assert.ok(y[0] > y[1]);
+          assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
+          await page.screenshot({ path: `/private/tmp/glazed-supplier-scorecard-${width}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.goto(`${appOrigin}/suppliers/1`);
+      await page.getByRole("heading", { name: "Test Supplier", exact: true }).waitFor();
+      const period = supplierScorecardWindow().label;
+      const detailLead = page.locator('.gz-stat').filter({ has: page.getByText('Average Actual Lead Time', { exact: true }) });
+      await detailLead.getByText('4.0 days', { exact: true }).waitFor();
+      assert.equal(await page.locator('.gz-grid-stats > .gz-stat').count(), 5);
+      assert.ok((await detailLead.innerText()).includes(period));
+      assert.ok((await detailLead.innerText()).includes('Quoted Lead Time: 3.0 days'));
+      const fill = page.locator('.gz-stat').filter({ has: page.getByText('Fill Rate', { exact: true }) });
+      const onTime = page.locator('.gz-stat').filter({ has: page.getByText('On-Time Orders', { exact: true }) });
+      assert.ok((await fill.innerText()).includes(`Units Received vs Ordered · ${period}`));
+      assert.ok((await onTime.innerText()).includes(`On-Time Orders · ${period}`));
+      assert.ok((await fill.innerText()).includes('75%'));
+      assert.ok((await onTime.innerText()).includes('50%'));
+      for (const theme of ["light", "dark"]) {
+        if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+          await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+        await page.screenshot({ path: `/private/tmp/glazed-supplier-detail-${theme}.png`, fullPage: true });
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
     } else {
       await page
         .getByRole("button", { name: "Add Parent 1 to cart" })

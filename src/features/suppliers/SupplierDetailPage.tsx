@@ -10,6 +10,8 @@ import { businessDate, daysBetween, formatDate, formatMoney, formatNumber, forma
 import { queryKeys } from '@/lib/queryKeys';
 import type { ApBill, PoReceipt } from '@/types/domain';
 import { SupplierFormDialog } from './SupplierForm';
+import { supplierScorecardWindow } from './scorecard';
+import { LeadTimeStat } from './LeadTimeStat';
 
 export default function SupplierDetailPage() {
   const { id: raw } = useParams();
@@ -58,6 +60,7 @@ export default function SupplierDetailPage() {
   if (!supplier) return <EmptyState icon="building" title="We could not find that supplier" action={<Button variant="primary" onClick={() => navigate('/suppliers')}>Back to suppliers</Button>} />;
 
   const today = businessDate();
+  const scoreWindow = supplierScorecardWindow(today).label;
   const bills = billsQ.data ?? [];
   const owed = bills.reduce((s, b) => s + (toNumber(b.amount) - toNumber(b.amount_paid)), 0);
 
@@ -71,11 +74,15 @@ export default function SupplierDetailPage() {
       />
 
       <div className="gz-grid-stats">
-        <StatCard label="Score" value={score?.score != null ? formatNumber(score.score, 0) : '—'} icon="chart" tint="pink" caption={score ? `${plural(score.po_count, 'order')} in the last 180 days` : 'No qualifying orders yet'} />
-        <StatCard label="On time" value={formatPct(score?.on_time_rate, 0)} icon="clock" tint="mint" caption={score?.avg_actual_lead_days != null ? `${formatNumber(score.avg_actual_lead_days, 1)} days actual vs ${formatNumber(score.avg_quoted_lead_days, 1)} quoted` : 'Needs received orders'} />
-        <StatCard label="Fill rate" value={formatPct(score?.fill_rate, 0)} icon="package" tint="lilac" caption="Units received vs ordered" />
+        <StatCard label="Score" value={score?.score != null ? formatNumber(score.score, 0) : '—'} icon="chart" tint="pink" caption={score ? `${plural(score.po_count, 'order')} · ${scoreWindow}` : 'No qualifying orders yet'} />
+        {/* ds-exception: Title Case metric names follow the user's naming preference (README §8.2). */}
+        <StatCard label="On-Time Orders" value={formatPct(score?.on_time_rate, 0)} icon="clock" tint="mint" caption={`On-Time Orders · ${scoreWindow}. ${score?.avg_actual_lead_days != null ? `${formatNumber(score.avg_actual_lead_days, 1)} days actual vs ${formatNumber(score.avg_quoted_lead_days, 1)} quoted` : 'Needs received orders'}`} />
+        <StatCard label="Fill Rate" value={formatPct(score?.fill_rate, 0)} icon="package" tint="lilac" caption={`Units Received vs Ordered · ${scoreWindow}`} />
         <StatCard label="Owed" value={formatMoney(owed)} icon="bank" tint={score && toNumber(score.overdue_amount) > 0 ? 'butter' : 'cocoa'} caption={score && toNumber(score.overdue_amount) > 0 ? `${formatMoney(score.overdue_amount)} overdue` : score?.next_due_date ? `Next due ${formatDate(score.next_due_date)}` : 'Nothing due'} />
+        <LeadTimeStat actual={score?.avg_actual_lead_days} quoted={score?.avg_quoted_lead_days} loading={scoreQ.isLoading} />
       </div>
+
+      <p className="gz-muted text-body-sm">Fill Rate, On-Time Orders and Average Actual Lead Time use received or closed POs in this window. Open POs are excluded. Actual lead time runs from sending the PO to its first receipt.</p>
 
       <div className="gz-detail">
         <div className="gz-stack">

@@ -17,6 +17,7 @@ import type {
 export interface RowQuery {
   columns?: string;
   eq?: Record<string, string | number | boolean | null>;
+  gte?: Record<string, string | number>;
   in?: [column: string, values: Array<string | number>];
   /** [column, ascending] pairs in order. */
   order?: Array<[string, boolean?]>;
@@ -32,6 +33,7 @@ export async function fetchRows<T>(table: string, q: RowQuery = {}): Promise<T[]
   for (let from = 0; from < 100_000; from += PAGE) {
     let query = supabase.from(table).select(q.columns ?? '*');
     for (const [col, val] of Object.entries(q.eq ?? {})) query = query.eq(col, val as never);
+    for (const [col, val] of Object.entries(q.gte ?? {})) query = query.gte(col, val);
     if (q.in) query = query.in(q.in[0], q.in[1] as never[]);
     for (const [col, asc] of q.order ?? []) query = query.order(col, { ascending: asc ?? true });
     const to = (q.limit ? Math.min(from + PAGE, q.limit) : from + PAGE) - 1;

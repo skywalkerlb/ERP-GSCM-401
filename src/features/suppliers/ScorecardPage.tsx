@@ -1,11 +1,14 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, ChartCard, ChartTooltip, DataTable, MoneyCell, PageHeader, StatCard, StatusBadge, axisProps, chartColor, gridProps, type DataTableColumn } from '@/components';
 import { toNumber, useAppSettings, useScorecard } from '@/features/items/api';
 import { ErrorAlert, RatingBadge } from '@/features/items/ui';
 import { formatDate, formatMoney, formatNumber, formatPct } from '@/lib/format';
 import type { SupplierScorecardRow } from '@/types/domain';
+import { SUPPLIER_SCORE_GUIDES, averageSupplierLeadTimes, supplierScorecardWindow } from './scorecard';
+import { useSupplierLeadTimeOrders } from './api';
+import { LeadTimeStat } from './LeadTimeStat';
 
 export default function ScorecardPage() {
   const navigate = useNavigate();
@@ -13,6 +16,9 @@ export default function ScorecardPage() {
   const settingsQ = useAppSettings();
   const rows = useMemo(() => [...(scoreQ.data ?? [])].sort((a, b) => toNumber(b.score, -1) - toNumber(a.score, -1)), [scoreQ.data]);
   const st = settingsQ.data;
+  const window = supplierScorecardWindow();
+  const leadQ = useSupplierLeadTimeOrders();
+  const lead = averageSupplierLeadTimes(leadQ.data?.orders ?? [], leadQ.data?.receipts ?? [], rows.map(row => row.supplier_id));
   const count = (r: string) => rows.filter((x) => x.rating === r).length;
   const owed = rows.reduce((s, r) => s + toNumber(r.amount_owed), 0);
   const overdue = rows.reduce((s, r) => s + toNumber(r.overdue_amount), 0);
@@ -42,23 +48,25 @@ export default function ScorecardPage() {
       <PageHeader
         title="Supplier scorecard"
         breadcrumb={[{ label: 'Buy' }, { label: 'Suppliers', to: '/suppliers' }, { label: 'Scorecard' }]}
-        subtitle="Delivery, fill and payment performance for every active supplier, from orders sent in the last 180 days."
+        subtitle={`Received or closed orders. ${window.label}.`}
         actions={<Button onClick={() => navigate('/suppliers')}>All suppliers</Button>}
       />
       {scoreQ.error && <ErrorAlert error={scoreQ.error} onRetry={() => void scoreQ.refetch()} />}
+      {leadQ.error && <ErrorAlert error={leadQ.error} onRetry={() => void leadQ.refetch()} />}
 
       <div className="gz-grid-stats">
         <StatCard label="Keep" value={String(count('keep'))} icon="checkCircle" tint="mint" caption={st ? `Score ${st.keep_threshold} or more` : undefined} />
         <StatCard label="Watch" value={String(count('watch'))} icon="alert" tint="butter" caption={st ? `Score ${st.watch_threshold} to ${toNumber(st.keep_threshold) - 1}` : undefined} />
         <StatCard label="Replace" value={String(count('replace'))} icon="alert" tint="cocoa" caption={st ? `Score under ${st.watch_threshold}` : undefined} />
         <StatCard label="Owed to suppliers" value={formatMoney(owed)} icon="bank" tint="lilac" caption={overdue > 0 ? `${formatMoney(overdue)} overdue` : 'Nothing overdue'} />
+        <LeadTimeStat actual={lead.actual} quoted={lead.quoted} loading={scoreQ.isLoading || leadQ.isLoading} />
       </div>
 
       <DataTable<SupplierScorecardRow> aria-label="Supplier scorecard" columns={columns} rows={rows} rowKey="supplier_id" loading={scoreQ.isLoading} onRowClick={(r) => navigate(`/suppliers/${r.supplier_id}`)} empty="No active suppliers yet." />
 
       <div className="gz-detail">
         <ChartCard
-          title="Score by supplier" subtitle="Higher is better. Rating bands come from the thresholds in settings."
+          title="Score by supplier" subtitle="Higher is better. Reference lines: Watch at 75; Excellent at 90."
           summary={chartData[0] ? `Top score: ${chartData[0].name}, ${chartData[0].score}` : undefined}
           loading={scoreQ.isLoading} empty={chartData.length === 0 ? 'No supplier has enough history to score yet.' : undefined}
           table={{ rowKey: 'name', rows: chartData, columns: [{ key: 'name', header: 'Supplier' }, { key: 'score', header: 'Score', align: 'right' }] }}
@@ -69,6 +77,10 @@ export default function ScorecardPage() {
             <YAxis {...axisProps} domain={[0, 100]} width={36} />
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-hover)' }} />
             <Bar dataKey="score" name="Score" fill={chartColor(0)} radius={[6, 6, 0, 0]} />
+            {SUPPLIER_SCORE_GUIDES.map((guide) => (
+              <ReferenceLine key={guide.label} y={guide.score} stroke={guide.color} strokeDasharray="var(--space-1) var(--space-1)"
+                label={{ value: guide.label, position: 'insideTopRight', fill: 'var(--ink)', style: { paintOrder: 'stroke', stroke: 'var(--surface-raised)', strokeWidth: 'var(--space-1)', strokeLinejoin: 'round' } }} />
+            ))}
           </BarChart>
         </ChartCard>
 

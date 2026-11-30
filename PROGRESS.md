@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-30.** This release adds QTY Recieved to PO Receipt history, totaling each receipt’s line quantities. Discount work remains on codex/discount-codes until Supabase sign-in and migrations are completed; no discount code or schema changes are included here. Independent business registration is live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Visitors create an email/password account and business as owner without a setup code or verification email. Login uses compact links and expandable demo access; each business has a shareable shop link and independent roles/data.
+**As of 2026-11-30.** Supplier updates are prepared for main: removed the intro subtitle, added Watch/Excellent chart guides, clarified 180-day metric windows and added database-backed Average Actual Lead Time boxes on overall/detail pages. PO receipt quantity release e3b30bb is already live. Discount changes remain on codex/discount-codes pending Supabase sign-in/migrations. Independent business registration remains live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/).
 - Permanent `wzsbtfzettxpczgulibd` and disposable demo `wnsimxaopjqwiajbiina` have all 30 migrations and current People/onboarding functions. Registration is enabled only on the real backend; both projects require private-only Realtime channels.
 - Existing records, memberships and Auth credentials were preserved. Private backups were restored and migrated locally; fingerprints across all 73 original public/Auth tables matched before/after hosted migration. Backups/proofs are retained in ignored `.env.tenancy-backups/20261119-multibusiness/`.
 - Public live signup created two independent businesses, switched between them and verified shop isolation; only temporary fixtures were removed. All six live demo roles pass entry, refresh and exit. Valid private channels subscribe; foreign topics and legacy public channels are rejected.
@@ -12,18 +12,30 @@
 - Final feature release `803ffdd` published successfully in Pages run `44671980753`, including mobile selectors and safe access-fallback refresh. Former backend was retired by a separate authorized operation; reset guards retain its ID. Staff invitation SMTP remains deferred.
 
 ## In-flight Work
-- Publishing the receipt-only update to main. Discount deployment is waiting for the user to return and complete Supabase sign-in; restart its CLI login then.
+- Publishing the supplier-only update to main; exact-release verification passed. Discount deployment is waiting for the user to return and complete Supabase sign-in; restart its CLI login then.
 
 ## Next Steps
-0. Verify receipt-only GitHub Pages publication. Resume discount database deployment when the user returns; it remains authorized but has not run.
+0. Push the verified supplier release to main and verify GitHub Pages publication. Resume discount database deployment when the user returns; it remains authorized but has not run.
 1. Open Create a business from login, or sign in to an existing business and use the Business selector to create/switch businesses.
 2. Owners configure locations, suppliers, items/recipes and opening stock/accounting balances; assign staff in People after SMTP is configured.
 3. Retain private migration/cleanup backups. Forecast and usage-based purchasing metrics need real history; demo reset scheduling remains out of scope.
 
 ## Open Questions for the User
-- Supabase sign-in will be completed when the user returns; no further deployment permission is needed. Project due date remains unspecified.
+- No supplier questions remain. Supabase sign-in will be completed when the user returns; no further deployment permission is needed. Project due date remains unspecified.
 
 ## Recent Changes
+### 2026-11-30: Publish supplier scorecard and lead-time improvements (Codex)
+- **What:** Removed Suppliers subtitle; added fixed Watch=75/Excellent=90 guides, matching metric windows and fifth Average Actual Lead Time boxes on overall/detail pages with quoted averages underneath.
+- **Why:** The user requested these supplier changes and asked to push them to GitHub.
+- **How:** Shared Glazed StatCard and 180-day window; individual values use the database scorecard view, overall values average qualifying POs sent to first receipt, weighting each PO equally across active suppliers. Existing PO events invalidate the data query.
+- **Files:** Supplier pages/API/helper/metric, generic date filter, supplier/browser checks, README, PROGRESS and archive.
+- **Preferences learned:** Database-backed fifth metric, true timeframe, quote context and Title Case names recorded in README §8.1/§8.2.
+- **Correction sweep:** Both supplier views share the metric component/window; prior title, guide and timeframe changes included.
+- **Rework:** Prepared an independent release from origin/main to preserve deferred discount deployment and unrelated local tooling.
+- **Validation:** Implementation build/typecheck/design lint, four focused calculation/window tests and full both-theme/mobile browser suite pass. Exact supplier-only release typecheck, build, design lint, four focused tests and full browser suite also pass. Shared tokens/components retained; Title Case is the documented exception.
+- **Follow-ups:** Push main and verify Pages. No database/schema changes are required; discount rollout remains deferred.
+
+
 ### 2026-11-30: Publish per-receipt quantities independently (Codex)
 - **What:** Added QTY Recieved to PO Receipt history; each row sums only that receipt’s quantities using Glazed QtyCell with dozen conversion disabled.
 - **Why:** The user requested the receipt quantity display and asked to push it while deferring Supabase sign-in for about an hour.
@@ -34,6 +46,7 @@
 - **Rework:** None
 - **Validation:** Exact receipt-only release typecheck, production build, design lint and whitespace checks pass. No tokens, layout styles or API behavior changed; both themes use shared DataTable/QtyCell styles.
 - **Follow-ups:** Verify main push and Pages publication. Discount rollout remains pending user sign-in; no Supabase mutation occurred.
+
 
 ### 2026-11-20: Implement and deploy independent business registration (Codex)
 - **What:** Shipped public owner registration, independent businesses/memberships, switching, shareable shops and a compact login with expandable demo access.
@@ -46,6 +59,7 @@
 - **Design review:** Glazed components/tokens, visible labels/focus, one primary action, light/dark desktop/mobile reviewed. Long business/location names remain visible without horizontal overflow at 390px; wrapped staff/shop headers keep selectors usable. No new design exceptions; existing README §8.1 exceptions retained.
 - **Follow-ups:** Retain ignored backups. Configure SMTP before real invitations. No automatic demo reset scheduled; no feature work remains.
 
+
 ### 2026-11-19: Retire unused Supabase backend (Codex)
 - **What:** Permanently deleted only `eaphbcbklbcadokfcewc`; real and public-demo projects remain healthy.
 - **Why:** User explicitly approved retirement and requested implementation.
@@ -55,6 +69,7 @@
 - **Correction sweep:** Updated current retained/paused wording in README and contract; preserved historical logs and reset guards.
 - **Rework:** Published-site network check required sandbox escalation.
 - **Follow-ups:** Documentation changes are local. No UI/API/schema changes or design exceptions.
+
 
 ### 2026-11-19: Synchronize local main with GitHub (Codex)
 - **What:** Updated local `main` to GitHub's latest `main` at `8adfa19`.
@@ -66,6 +81,7 @@
 - **Rework:** None
 - **Follow-ups:** Review the preserved local setup commits before reapplying any changes to current main.
 
+
 ### 2026-11-19: Deploy current main to GitHub and Supabase (Codex)
 - **What:** Synchronized latest GitHub main and redeployed People/onboarding to permanent and public-demo Supabase projects.
 - **Why:** User requested all current changes deployed to Git and Supabase.
@@ -76,6 +92,7 @@
 - **Rework:** Integrated concurrent GitHub synchronization and local Supabase CLI config updates; retained both deployment records.
 - **Follow-ups:** Verify endpoint responses and final Pages deployment; owner configures real business. No UI changes or new design exceptions.
 
+
 ### 2026-11-19: Update Supabase CLI configuration compatibility (Codex)
 - **What:** Updated the CLI config for v3.2.0, confirmed all 26 migrations already match production, and redeployed `people` and `onboarding`.
 - **Why:** The user asked to deploy to Supabase and GitHub.
@@ -85,6 +102,7 @@
 - **Correction sweep:** N/A
 - **Rework:** None
 - **Follow-ups:** Review the preserved older CLI setup commits before reapplying any of their changes to current main.
+
 
 
 ### 2026-11-19: Prepare real-business location setup (Codex)
@@ -98,6 +116,7 @@
 - **Design review:** Final design lint passed. Reviewed Glazed component props, light/dark screenshots, one primary action per view/dialog, semantic status tones, sentence-case voice, field labels, shared focus rings, dialog focus trap/return and close-button aria-label. No new deviations. Existing README §8.1 exceptions retained: Barcode Labels capitalization and sidebar Glazed! punctuation.
 - **Follow-ups:** Backend/UI integrated; both themes visually reviewed and browser tested. No design exceptions.
 
+
 ### 2026-11-19: Clean permanent business database (Codex)
 - **What:** Removed all reviewed sample business records and eight seeded Auth identities; preserved three genuine accounts/passwords, profiles/customer links, business name and permanent owner claim.
 - **Why:** Start a real business with an empty catalog, shops, stock and history; keep public demo populated.
@@ -107,6 +126,7 @@
 - **Correction sweep:** Removed misleading simulated-data claims from real About and clarified empty portal menu.
 - **Rework:** Merged concurrent public-demo deployment without losing its seed fix; installed PostgreSQL tools; local restore reported only pre-existing public schema. Initial live fingerprint guard rolled back safely because timezones serialized timestamps differently; normalized comparisons to UTC, rehearsed and succeeded.
 - **Follow-ups:** Owner enters real locations/master data/opening balances; configure SMTP. Live catalog and report views verified empty; final startup copy/UTC fingerprint fix published with this handoff. No new design exceptions.
+
 
 ### 2026-11-19: Restore separate public demo backend (Codex)
 - **What:** Created and populated separate disposable demo `wnsimxaopjqwiajbiina`; configured all role accounts, migrations, Edge Functions, Auth and Actions secrets.
@@ -118,15 +138,6 @@
 - **Rework:** Fixed fresh Auth-created customer collision by linking seeded customer/profile atomically without deleting records. Verified the actual seed function on fresh and repeated execution. Installed declared browser dependencies and used system Chrome.
 - **Follow-ups:** Demo activation complete; automatic reset scheduling remains out of scope. No new UI changes or design exceptions in demo restoration.
 
-### 2026-11-18: Verify owner signup without email confirmation (Codex)
-- **What:** Re-saved disabled hosted email confirmation on real project `wzsbtfzettxpczgulibd` and verified immediate signup.
-- **Why:** User is creating the owner account and explicitly does not want email-verification setup now.
-- **How:** Public settings already showed confirmation disabled; enforced mailer_autoconfirm=true through management API. Temporary public email/password signup returned an immediate session with auto-confirmed Auth email and ordinary customer role; fixture account/customer removed. No pending unconfirmed password accounts, no owner claim, no email sent. Owner setup remains available.
-- **Files:** README.md, supabase/CONTRACT.md, PROGRESS.md and progress archive; hosted Auth configuration.
-- **Preferences learned:** Owner signup requires no verification email or SMTP prerequisite (README §8.5).
-- **Correction sweep:** Checked local Auth config, owner signup, endpoint and database Auth checks, hosted settings and current docs. Auth auto-confirm satisfies existing server checks; no code/migration change needed.
-- **Rework:** None. No UI changes or design exceptions.
-- **Follow-ups:** User refreshes owner setup and retries; obtain exact error if it persists. No frontend deployment is required for this hosted setting. SMTP deferred; separate demo remains capacity-blocked.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
