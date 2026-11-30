@@ -153,12 +153,14 @@ The approved schema, RPCs, reporting views, seed model and security decisions ar
 **Design exceptions** (approved one-offs that break the design system; each is also marked `ds-exception:` in code):
 | Date | File / place | What | User's words |
 |---|---|---|---|
+| 2026-11-30 | PO Receipt history quantity column | Exact heading “QTY Recieved”; marked `ds-exception:` in source. | "Please name it QTY Recieved" |
 | 2026-11-16 | Barcode Labels page title/breadcrumb, sidebar and item editor hint | Capitalize Labels in this page name instead of sentence case; marked `ds-exception:` in source. | "on the barcode labels page, can you capitalize the L on labels" |
 | 2026-11-10 | `src/app/AppShell.tsx`, sidebar wordmark | Display "Glazed!" despite the general no-exclamation rule | "add an exclamation point after glazed in the title in the sidebar" |
 
 - **Keep login concise: sign-in fields, compact Create a business and Customer signup links, and an expandable Try the demo section.** Remove explanatory marketing/invitation paragraphs. Customer signup still uses username/password without email verification; preserve email logins. Within each business, owner grants admin/manager/cashier/baker/customer, admin grants manager/cashier/baker/customer, and manager grants cashier/baker/customer. Manage only lower-level accounts, never self/peers/superiors. Demo entry requires no credentials or registration; invitations remain simulated. Scope: authentication, permissions and demo. Source: 2026-11-19, "more clean and not so cluttered with words"; approved compact-links layout (replaces always-visible demo selector and verbose login guidance).
 
 ### 8.2 Wording & content
+- **Show the quantity received on each PO receipt as “QTY Recieved”.** Preserve this exact spelling. Sum that receipt’s quantities instead of showing the PO cumulative quantity or the line count. Scope: PO Receipt history. Source: 2026-11-30, user request.
 - **Write the page name as "Barcode Labels".** Scope: this page's heading, browser title, breadcrumb, sidebar entry and references elsewhere in the app; exception to sentence case for this page name only. Source: 2026-11-16, "on the barcode labels page, can you capitalize the L on labels".
 
 ### 8.3 Code & architecture

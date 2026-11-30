@@ -137,6 +137,7 @@ export default function PurchaseOrderPage() {
                 { key: 'timely', header: 'Against expected', render: (r) => <TimelinessBadge expectedOn={po.expected_on} receivedOn={r.received_on} /> },
                 { key: 'location', header: 'Location', render: (r) => locMap.get(r.location_id)?.name ?? '—' },
                 { key: 'lines', header: 'Lines', align: 'right', render: (r) => r.lines.length },
+                { key: 'qty_received', header: 'QTY Recieved', align: 'right', render: (r) => <QtyCell qty={r.lines.reduce((sum, line) => sum + toNumber(line.qty), 0)} dozens={false} /> }, // ds-exception: Exact column name requested by the user.
                 { key: 'amount', header: 'Amount', align: 'right', render: (r) => <MoneyCell value={r.amount} strong /> },
               ]}
             />

@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-20.** Independent business registration is live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Visitors create an email/password account and business as owner without a setup code or verification email. Login uses compact links and expandable demo access; each business has a shareable shop link and independent roles/data.
+**As of 2026-11-30.** This release adds QTY Recieved to PO Receipt history, totaling each receipt’s line quantities. Discount work remains on codex/discount-codes until Supabase sign-in and migrations are completed; no discount code or schema changes are included here. Independent business registration is live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Visitors create an email/password account and business as owner without a setup code or verification email. Login uses compact links and expandable demo access; each business has a shareable shop link and independent roles/data.
 - Permanent `wzsbtfzettxpczgulibd` and disposable demo `wnsimxaopjqwiajbiina` have all 30 migrations and current People/onboarding functions. Registration is enabled only on the real backend; both projects require private-only Realtime channels.
 - Existing records, memberships and Auth credentials were preserved. Private backups were restored and migrated locally; fingerprints across all 73 original public/Auth tables matched before/after hosted migration. Backups/proofs are retained in ignored `.env.tenancy-backups/20261119-multibusiness/`.
 - Public live signup created two independent businesses, switched between them and verified shop isolation; only temporary fixtures were removed. All six live demo roles pass entry, refresh and exit. Valid private channels subscribe; foreign topics and legacy public channels are rejected.
@@ -12,17 +12,29 @@
 - Final feature release `803ffdd` published successfully in Pages run `44671980753`, including mobile selectors and safe access-fallback refresh. Former backend was retired by a separate authorized operation; reset guards retain its ID. Staff invitation SMTP remains deferred.
 
 ## In-flight Work
-- None. Implementation, Supabase rollout, final browser validation and GitHub Pages publication are complete. Local main includes the feature and preserved concurrent deployment/retirement records.
+- Publishing the receipt-only update to main. Discount deployment is waiting for the user to return and complete Supabase sign-in; restart its CLI login then.
 
 ## Next Steps
+0. Verify receipt-only GitHub Pages publication. Resume discount database deployment when the user returns; it remains authorized but has not run.
 1. Open Create a business from login, or sign in to an existing business and use the Business selector to create/switch businesses.
 2. Owners configure locations, suppliers, items/recipes and opening stock/accounting balances; assign staff in People after SMTP is configured.
 3. Retain private migration/cleanup backups. Forecast and usage-based purchasing metrics need real history; demo reset scheduling remains out of scope.
 
 ## Open Questions for the User
-- Project due date remains unspecified; no business-registration decisions are pending.
+- Supabase sign-in will be completed when the user returns; no further deployment permission is needed. Project due date remains unspecified.
 
 ## Recent Changes
+### 2026-11-30: Publish per-receipt quantities independently (Codex)
+- **What:** Added QTY Recieved to PO Receipt history; each row sums only that receipt’s quantities using Glazed QtyCell with dozen conversion disabled.
+- **Why:** The user requested the receipt quantity display and asked to push it while deferring Supabase sign-in for about an hour.
+- **How:** Prepared an isolated release from origin/main containing only this column and its documentation. Discount changes and local tooling remain separate; no database migration is needed.
+- **Files:** src/features/purchasing/PurchaseOrderPage.tsx, README.md, PROGRESS.md and progress archive.
+- **Preferences learned:** Exact heading QTY Recieved (README §8.2; approved §8.1 exception).
+- **Correction sweep:** N/A
+- **Rework:** None
+- **Validation:** Exact receipt-only release typecheck, production build, design lint and whitespace checks pass. No tokens, layout styles or API behavior changed; both themes use shared DataTable/QtyCell styles.
+- **Follow-ups:** Verify main push and Pages publication. Discount rollout remains pending user sign-in; no Supabase mutation occurred.
+
 ### 2026-11-20: Implement and deploy independent business registration (Codex)
 - **What:** Shipped public owner registration, independent businesses/memberships, switching, shareable shops and a compact login with expandable demo access.
 - **Why:** Anyone needs to create their own business from login, with fewer words on the screen.
@@ -115,16 +127,6 @@
 - **Correction sweep:** Checked local Auth config, owner signup, endpoint and database Auth checks, hosted settings and current docs. Auth auto-confirm satisfies existing server checks; no code/migration change needed.
 - **Rework:** None. No UI changes or design exceptions.
 - **Follow-ups:** User refreshes owner setup and retries; obtain exact error if it persists. No frontend deployment is required for this hosted setting. SMTP deferred; separate demo remains capacity-blocked.
-
-### 2026-11-17: Promote selected Supabase project to real backend (Codex)
-- **What:** Promoted `wzsbtfzettxpczgulibd`, disabled seeded public identities and demo entry, deployed missing migrations/functions and updated local/GitHub configuration.
-- **Why:** User explicitly corrected the project ID and confirmed it must be the real backend.
-- **How:** Preserved business records; banned eight seeded identities, randomized passwords and revoked sessions/access. Applied six pending migrations including the integrated upstream MRP/customer-pickup release, set APP_URL/DEMO_MODE/private setup code, deployed People/onboarding and configured Auth. 377 combined tests, build/typechecks and design lint pass; live rollback SQL suites and setup availability pass. No real owner claim or email sent.
-- **Files:** Shared protected-project helper, browser backend selection, demo/seed scripts/tests, README, CONTRACT, PROGRESS/archive; ignored local env and hosted configuration.
-- **Preferences learned:** Selected project is real; former backend remains protected (README §8.5).
-- **Correction sweep:** Swept all active project-ID references, frontend/build secrets, CLI link, reset/seed/prep guards, backend account access and current docs. Historical logs retained.
-- **Rework:** Decoded existing CLI keychain format for management API login. Preserved concurrent MRP/customer-pickup changes. Fixed initial Pages verification failure by installing seed test dependencies in CI. No new design exceptions; approved Barcode Labels/Glazed! exceptions retained.
-- **Follow-ups:** Pages run `44139328298` succeeded and live bundle checks pass. Owner completes setup using private code; configure SMTP. Demo requires a separate disposable project.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
