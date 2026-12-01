@@ -175,15 +175,38 @@ try {
       await page.getByRole("heading", { name: "Sign in to Glazed" }).waitFor();
       await page.getByRole("link", { name: "Create a business", exact: true }).waitFor();
       assert.equal(await page.getByLabel("Demo role").count(), 0);
-      await page.screenshot({ path: `/private/tmp/glazed-login-${size}-${theme}.png`, fullPage: true });
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-login-${size}-${theme}.png`, fullPage: true });
       await page.getByRole("button", { name: "Try the demo", exact: true }).click();
       await page.getByLabel("Demo role").waitFor();
-      await page.screenshot({ path: `/private/tmp/glazed-login-demo-${size}-${theme}.png`, fullPage: true });
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-login-demo-${size}-${theme}.png`, fullPage: true });
       await page.getByRole("link", { name: "Create a business", exact: true }).click();
       await page.getByRole("heading", { name: "Create your business" }).waitFor();
       assert.equal(await page.getByLabel("Private setup code").count(), 0);
-      await page.screenshot({ path: `/private/tmp/glazed-create-business-${size}-${theme}.png`, fullPage: true });
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-create-business-${size}-${theme}.png`, fullPage: true });
       assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > window.innerWidth), false);
+      let signupPayload;
+      await page.route("http://127.0.0.1:54321/**", async route => {
+        const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 200, headers });
+        if (new URL(route.request().url()).pathname === "/auth/v1/signup") {
+          signupPayload = route.request().postDataJSON();
+          return route.fulfill({ status: 422, headers, contentType: "application/json", body: JSON.stringify({ code: "email_exists", msg: "Already registered" }) });
+        }
+        const result = new URL(route.request().url()).pathname.endsWith("/resolve_business")
+          ? [{ business_id: "00000000-0000-4000-8000-000000000001", name: "Glazed", slug: "glazed" }] : [];
+        return route.fulfill({ headers, contentType: "application/json", body: JSON.stringify(result) });
+      });
+      await page.goto(appOrigin + "/shop/signup");
+      await page.getByRole("heading", { name: "Create your account" }).waitFor();
+      await page.getByLabel("Username or email").fill(" Jane.Doe+orders@Example.com ");
+      await page.getByLabel("Password").fill("secret123");
+      await page.getByRole("button", { name: "Create account", exact: true }).click();
+      await page.getByText(/Sign in instead or choose another username or email/).waitFor();
+      assert.equal(signupPayload.email, "jane.doe+orders@example.com");
+      assert.equal(Object.hasOwn(signupPayload.data, "username"), false);
+      assert.equal(Object.hasOwn(signupPayload.data, "role"), false);
+      assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > window.innerWidth), false);
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-signup-${size}-${theme}.png`, fullPage: true });
       await context.close();
     }
   }
@@ -208,8 +231,15 @@ try {
         { user },
       );
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
     const errors = [];
     let placed = null;
+    let postedSale = null;
+    let managedCodes = [
+      { id: '11111111-0000-4000-8000-000000000001', code: 'EMPGlazed', name: 'Employee Discount', percent: 20, is_active: true },
+      { id: '11111111-0000-4000-8000-000000000002', code: 'BLKFRI25', name: 'Black Friday', percent: 25, is_active: true },
+      { id: '11111111-0000-4000-8000-000000000003', code: 'DonutDay10', name: 'National Donut Day', percent: 10, is_active: true },
+    ];
     let failCatalog = false;
     let hideCatalog = false;
     page.on("pageerror", (e) => errors.push(e.message));
@@ -267,6 +297,27 @@ try {
         { po_id: 1, received_on: '2026-11-03' }, { po_id: 1, received_on: '2026-11-08' },
         { po_id: 2, received_on: '2026-11-07' }, { po_id: 3, received_on: '2026-11-11' },
       ];
+      else if (name === "discount_codes") result = managedCodes;
+      else if (name === "save_discount_code") {
+        assert.equal(role, "manager");
+        const body = req.postDataJSON();
+        const id = body.p_id ?? '11111111-0000-4000-8000-000000000004';
+        if (managedCodes.some(code => code.id !== id && code.code.toLowerCase() === body.p_discount.code.toLowerCase()))
+          return route.fulfill({ status: 409, json: { code: "23505", message: "duplicate" }, headers: { "access-control-allow-origin": "*" } });
+        managedCodes = [...managedCodes.filter(code => code.id !== id), { ...body.p_discount, id }];
+        result = id;
+      }
+      else if (name === "resolve_discount_code") {
+        const code = managedCodes.find(code => code.is_active && code.code.toLowerCase() === req.postDataJSON().p_code.trim().toLowerCase());
+        if (!code) return route.fulfill({ status: 400, json: { message: "Code not recognized. Check the code and try again." }, headers: { "access-control-allow-origin": "*" } });
+        result = code;
+      }
+      else if (name === "complete_sale") {
+        postedSale = req.postDataJSON();
+        return route.fulfill({ status: 400, json: { message: "Test payment declined" }, headers: { "access-control-allow-origin": "*" } });
+      }
+      else if (name === "app_settings") result = { day_old_markdown_pct: 0.5, default_tax_rate: 0.0725, business_name: "Glazed" };
+      else if (name === "v_item_availability") result = parents.map(item => ({ item_id: item.id, location_id: 1, on_hand: 100, on_hand_fresh: 100, on_hand_day_old: 0 }));
       else if (name === "items") result = [...parents, component];
       else if (name === "bom_lines")
         result = parents.map((p) => ({
@@ -285,6 +336,12 @@ try {
             is_preferred: true,
           },
         ];
+      else if (name === "production_report") result = {
+        completed_orders: 1,
+        by_item: [{item_id: 1, sku: "P1", name: "Parent 1", uom: "each", orders: 1, yield: .8, scrap_rate: .2, first_pass_yield: .7, schedule_attainment: .8, qty_started: 10, qty_good: 8, qty_scrapped: 2, qty_reworked: 1, cost_per_unit: 1}],
+        orders: [{mo_id: 1, mo_number: "MO-00001", name: "Parent 1", sku: "P1", uom: "each", location_name: "Provo", status: "completed", created_at: "2026-11-20T12:00:00Z", started_at: "2026-11-20T13:00:00Z", finished_at: "2026-11-20T14:00:00Z", qty_planned: 10, qty_started: 10, qty_good: 8, qty_scrapped: 2, qty_reworked: 1, cycle_hours: 1},
+          {mo_id: 2, mo_number: "MO-00002", name: "Parent 1", sku: "P1", uom: "each", location_name: "Orem", status: "planned", created_at: "2026-11-20T12:00:00Z", started_at: null, finished_at: null, qty_planned: 5, qty_started: null, qty_good: null, qty_scrapped: null, qty_reworked: null, cycle_hours: null}]
+      };
       else if (name === "mrp_weekly") result = plans;
       else if (name === "sales_orders")
         result = [
@@ -362,6 +419,26 @@ try {
         true,
       );
       await page.getByLabel("Include the forecast").uncheck();
+      await page.goto(`${appOrigin}/production`);
+      await page.getByRole("button", { name: "New production order" }).click();
+      const productionDialog = page.getByRole("dialog");
+      await productionDialog.getByLabel("Item to make").selectOption("1");
+      assert.equal(await productionDialog.getByLabel("Location").locator("option").count(), 3);
+      await productionDialog.getByLabel("Location").selectOption("1");
+      await productionDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.goto(`${appOrigin}/production/report`);
+      for (const theme of ["light", "dark"]) {
+        if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+          await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+        const orders = page.getByRole("table", { name: "Production orders" });
+        await orders.getByText("MO-00001").waitFor();
+        assert.match(await orders.innerText(), /Completed/);
+        assert.match(await orders.innerText(), /Planned/);
+        const quality = page.getByRole("table", { name: "Completed production quality by item" });
+        assert.match(await quality.innerText(), /80\.0%/);
+        assert.match(await quality.innerText(), /20\.0%/);
+        assert.match(await quality.innerText(), /70\.0%/);
+      }
       for (const theme of ["light", "dark"]) {
         if ((await page.locator("html").getAttribute("data-theme")) !== theme)
           await page
@@ -400,7 +477,7 @@ try {
           }
           assert.ok(y[0] > y[1]);
           assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
-          await page.screenshot({ path: `/private/tmp/glazed-supplier-scorecard-${width}-${theme}.png`, fullPage: true });
+          await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-supplier-scorecard-${width}-${theme}.png`, fullPage: true });
         }
       }
       await page.goto(`${appOrigin}/suppliers/1`);
@@ -420,9 +497,77 @@ try {
       for (const theme of ["light", "dark"]) {
         if ((await page.locator("html").getAttribute("data-theme")) !== theme)
           await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
-        await page.screenshot({ path: `/private/tmp/glazed-supplier-detail-${theme}.png`, fullPage: true });
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-supplier-detail-${theme}.png`, fullPage: true });
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
+      const stockLinks = await page.locator('nav[aria-label="Main"] a').allTextContents();
+      assert.equal(stockLinks.indexOf("Discount Codes"), stockLinks.indexOf("Barcode Labels") + 1);
+      await page.getByRole("link", { name: "Discount Codes", exact: true }).click();
+      await page.getByRole("heading", { name: "Discount Codes", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Add Discount Code", exact: true }).click();
+      const discountDialog = page.getByRole("dialog");
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await discountDialog.getByText("Enter a name of 1–100 characters.", { exact: true }).waitFor();
+      await discountDialog.getByLabel("Name", { exact: false }).fill("Weekend Special");
+      await discountDialog.getByLabel("Discount Code", { exact: false }).fill("WEEKEND15");
+      await discountDialog.getByLabel("Percent Off", { exact: false }).fill("15");
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).click();
+      await discountDialog.getByLabel("Percent Off", { exact: false }).fill("17.5");
+      await discountDialog.getByLabel("Active", { exact: true }).uncheck();
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await page.getByRole("table", { name: "Discount Codes", exact: true }).getByText("Inactive", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Edit Weekend Special", exact: true }).click();
+      await discountDialog.getByLabel("Active", { exact: true }).check();
+      await discountDialog.getByRole("button", { name: "Save Discount Code", exact: true }).click();
+      await discountDialog.waitFor({ state: "hidden" });
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const theme of ["light", "dark"]) {
+          if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+            await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+          assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
+          await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-discounts-${width}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${appOrigin}/pos`);
+      await page.getByRole("button", { name: /^Add Parent 1/ }).click();
+      await page.getByLabel("Percent Off", { exact: true }).fill("5");
+      for (const [code, name, percent, total] of [["EMPGlazed", "Employee Discount", 20, "1.72"], ["BLKFRI25", "Black Friday", 25, "1.61"], ["DonutDay10", "National Donut Day", 10, "1.93"], ["WEEKEND15", "Weekend Special", 17.5, "1.77"]]) {
+        await page.getByLabel("Discount Code", { exact: true }).fill(` ${code.toLowerCase()} `);
+        await page.getByRole("button", { name: "Apply code", exact: true }).click();
+        await page.getByText(`${name}: ${percent}% off`, { exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Percent Off", { exact: true }).isDisabled(), true);
+        assert.equal(await page.getByLabel("Percent Off", { exact: true }).inputValue(), "");
+        await page.getByRole("button", { name: `Charge $${total}`, exact: true }).click();
+        await page.getByRole("button", { name: "Complete sale", exact: true }).click();
+        await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Test payment declined" }).waitFor();
+        assert.deepEqual(postedSale.p_order_discount, { type: "pct", value: percent, code });
+        assert.equal(postedSale.p_lines.some(line => line.discount_pct > 0), false);
+        await page.getByRole("button", { name: "Back", exact: true }).click();
+        await page.getByRole("button", { name: "Remove code", exact: true }).click();
+        assert.equal(await page.getByLabel("Discount Code", { exact: true }).inputValue(), "");
+      }
+      await page.getByLabel("Discount Code", { exact: true }).fill("INVALID");
+      await page.getByRole("button", { name: "Apply code", exact: true }).click();
+      await page.getByText("Code not recognized. Check the code and try again.", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: /^Charge/ }).isDisabled(), true);
+      await page.getByLabel("Discount Code", { exact: true }).fill("EMPGlazed");
+      await page.getByLabel("Discount Code", { exact: true }).press("Enter");
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const theme of ["light", "dark"]) {
+          if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+            await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+          assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > innerWidth), false);
+          await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-pos-${width}-${theme}.png`, fullPage: true });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.getByRole("button", { name: "Clear", exact: true }).click();
+      assert.equal(await page.getByLabel("Discount Code", { exact: true }).inputValue(), "");
     } else {
       await page
         .getByRole("button", { name: "Add Parent 1 to cart" })
@@ -489,7 +634,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast" : "stock locations/pickup/order confirmation/error handling"} passed`,
+      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast/production/suppliers/discount management/POS" : "stock locations/pickup/order confirmation/error handling"} passed`,
     );
     await context.close();
   }
@@ -546,7 +691,7 @@ try {
         await dialog.getByLabel("Closing time", { exact: true }).fill("18:00");
         await dialog.getByLabel("Sunday", { exact: true }).check();
         assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
-        await page.screenshot({ path: `/private/tmp/glazed-location-dialog-${role}-${theme}.png`, fullPage: true });
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-location-dialog-${role}-${theme}.png`, fullPage: true });
         await dialog.getByRole("button", { name: "Save location", exact: true }).click();
         await page.getByRole("button", { name: "Edit Real shop", exact: true }).waitFor();
         assert.equal(saves, 1);
@@ -563,10 +708,16 @@ try {
         assert.equal(rows[0].is_active, false);
         assert.equal(saves, 2);
         assert.equal(await page.getByLabel("Location", { exact: true }).count(), 0);
-        await page.screenshot({ path: `/private/tmp/glazed-location-${role}-${theme}.png`, fullPage: true });
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-location-${role}-${theme}.png`, fullPage: true });
       }
+      await page.getByRole("link", { name: "Discount Codes", exact: true }).click();
+      await page.getByRole("heading", { name: "Discount Codes", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Add Discount Code", exact: true }).click();
+      await page.getByRole("dialog").getByLabel("Discount Code", { exact: false }).waitFor();
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-discount-editor-${role}-${theme}.png`, fullPage: true });
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       assert.deepEqual(errors, []);
-      console.log(`${role} ${theme}: empty-business location setup and role visibility passed`);
+      console.log(`${role} ${theme}: location setup and discount-management access passed`);
       await context.close();
     }
   }
@@ -600,7 +751,7 @@ try {
       if ((await page.locator("html").getAttribute("data-theme")) !== theme) await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
       for (const size of ["desktop", "mobile"]) {
         await page.setViewportSize(size === "desktop" ? { width: 1440, height: 1000 } : { width: 390, height: 844 });
-        await page.screenshot({ path: `/private/tmp/glazed-business-details-${size}-${theme}.png`, fullPage: true });
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-business-details-${size}-${theme}.png`, fullPage: true });
       }
     }
     await page.getByRole("button", { name: "Create business", exact: true }).click();
@@ -616,7 +767,7 @@ try {
         assert.equal(layout.fields.length, 2);
         assert.ok(layout.scroll <= layout.viewport, `Header overflows at ${width} in ${theme}`);
         assert.ok(layout.fields.every(field => field.width > 0 && field.left >= 0 && field.right <= layout.viewport));
-        await page.screenshot({ path: `/private/tmp/glazed-business-header-${width}-${theme}.png`, fullPage: true });
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-business-header-${width}-${theme}.png`, fullPage: true });
       }
     }
     assert.equal(creationRequests.length, 1);
@@ -629,6 +780,10 @@ try {
     assert.equal(await page.getByLabel("Business", { exact: true }).inputValue(), original.business_id);
     assert.equal(profileHeaders.at(-1), original.business_id);
     assert.equal(await page.getByRole("link", { name: "People", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Discount Codes", exact: true }).count(), 0);
+    await page.goto(`${appOrigin}/discount-codes`);
+    await page.waitForURL(appOrigin + "/pos");
+    assert.equal(await page.getByRole("button", { name: "Add Discount Code", exact: true }).count(), 0);
     console.log("Existing account creates independent business, selects new owner context and switches back to cashier context");
     await context.close();
   }

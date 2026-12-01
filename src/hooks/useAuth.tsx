@@ -3,7 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase, isDemo, exitDemo } from '@/lib/supabase';
 import { selectedBusiness, selectBusiness } from '@/lib/businessContext';
 import { queryClient } from '@/lib/queryClient';
-import { USERNAME_PATTERN, normalizeUsername, usernameEmail } from '../../supabase/functions/_shared/identity';
+import { USERNAME_PATTERN, normalizeUsername, usernameEmail, isSignupEmail } from '../../supabase/functions/_shared/identity';
 
 export type AppRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'baker' | 'customer';
 export interface Profile {
@@ -17,7 +17,7 @@ export interface Profile {
 export interface AuthResult { error?: string }
 export function signupFieldErrors(input: { username: string; password: string }): Partial<Record<'username' | 'password', string>> {
   return {
-    ...(!USERNAME_PATTERN.test(normalizeUsername(input.username)) ? { username: 'Use 3–30 letters, numbers or underscores.' } : {}),
+    ...(!USERNAME_PATTERN.test(normalizeUsername(input.username)) && !isSignupEmail(input.username) ? { username: 'Enter a valid email or use 3–30 letters, numbers or underscores.' } : {}),
     ...(input.password.length < 6 ? { password: 'Use a password with at least 6 characters.' } : {}),
   };
 }
@@ -44,7 +44,7 @@ export function friendlyAuthError(error: unknown): string {
   switch (value?.code) {
     case 'invalid_credentials': return 'That username or email and password do not match. Check both or reset your password.';
     case 'email_not_confirmed': return 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.';
-    case 'user_already_exists': case 'email_exists': return 'That account already exists. Sign in instead or choose another username.';
+    case 'user_already_exists': case 'email_exists': return 'That account already exists. Sign in instead or choose another username or email.';
     case 'over_request_rate_limit': case 'over_email_send_rate_limit': return 'Too many attempts. Wait a minute and try again.';
     case 'weak_password': return 'Use a password with at least 6 characters.';
     case 'PGRST205': case '42P01': return 'Account setup is unavailable. Ask the platform owner to finish backend setup, then try again.';
@@ -53,7 +53,7 @@ export function friendlyAuthError(error: unknown): string {
   const m = message.toLowerCase();
   if (m.includes('invalid login')) return 'That username or email and password do not match. Check both or reset your password.';
   if (m.includes('email not confirmed')) return 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.';
-  if (m.includes('already registered')) return 'That account already exists. Sign in instead or choose another username.';
+  if (m.includes('already registered')) return 'That account already exists. Sign in instead or choose another username or email.';
   if (m.includes('rate limit')) return 'Too many attempts. Wait a minute and try again.';
   if (m.includes('fetch') || m.includes('network')) return 'Could not reach the server. Check your connection and try again.';
   return 'The request could not be completed. Try again, or ask the platform owner for help.';
@@ -168,9 +168,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, applyProfile]);
 
   const signIn = useCallback<AuthContextValue['signIn']>(async (identifier, password) => {
-    const value = identifier.trim();
+    const value = normalizeUsername(identifier);
     if (!value || !password) return { error: 'Enter your username and password.' };
-    if (!value.includes('@') && !USERNAME_PATTERN.test(normalizeUsername(value))) return { error: 'Enter your username or existing account email.' };
+    if (!value.includes('@') && !USERNAME_PATTERN.test(normalizeUsername(value))) return { error: 'Enter your username or email.' };
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email: value.includes('@') ? value : usernameEmail(value), password });
       if (error) return { error: friendlyAuthError(error) };
@@ -188,8 +188,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isDemo) return { error: 'Exit the demo before creating your account.' };
     try {
       const normalized = normalizeUsername(username);
-      const { data, error } = await supabase.auth.signUp({ email: usernameEmail(normalized), password,
-        options: { data: { username: normalized, full_name: normalized, ...(selectedBusiness()?.slug && selectedBusiness()!.slug !== 'glazed' ? { registration_intent: 'business' } : {}) } } });
+      const { data, error } = await supabase.auth.signUp({ email: isSignupEmail(normalized) ? normalized : usernameEmail(normalized), password,
+        options: { data: { ...(!isSignupEmail(normalized) ? { username: normalized } : {}), full_name: normalized, ...(selectedBusiness()?.slug && selectedBusiness()!.slug !== 'glazed' ? { registration_intent: 'business' } : {}) } } });
       if (error) return { error: friendlyAuthError(error) };
       if (!data.session || !data.user) return { error: 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.' };
       // Establish the session even if profile loading fails, so account setup can be retried.

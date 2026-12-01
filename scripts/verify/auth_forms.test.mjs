@@ -87,14 +87,14 @@ test('explicit sign in still navigates after expired-link guidance', async () =>
   assert.equal(app.calls.at(-1)[0], 'navigate'); assert.equal(app.calls.at(-1)[1], '/shop');
 });
 test('signup has only username/password and validates before an account request', async () => {
-  const app = mount('PortalSignupPage'); field(app, 'Username', 'bad name'); field(app, 'Password', 'short'); await submit(app);
-  for (const label of ['Username', 'Password']) assert.ok(find(app, 'TextField', 'label', label).props.error);
+  const app = mount('PortalSignupPage'); field(app, 'Username or email', 'bad name'); field(app, 'Password', 'short'); await submit(app);
+  for (const label of ['Username or email', 'Password']) assert.ok(find(app, 'TextField', 'label', label).props.error);
   assert.equal(nodes(app.render()).filter(n => n.type === 'TextField').length, 2);
   assert.equal(app.calls.length, 0);
 });
 test('signup enters shop immediately and duplicate errors keep retry form', async () => {
   for (const error of [null, { code: 'email_exists' }]) {
-    const app = mount('PortalSignupPage', { error }); field(app, 'Username', 'jane_doe'); field(app, 'Password', 'secret123'); await submit(app);
+    const app = mount('PortalSignupPage', { error }); field(app, 'Username or email', 'jane_doe'); field(app, 'Password', 'secret123'); await submit(app);
     if (error) assert.match(message(app, 'Could not create the account'), /Sign in instead/);
     else assert.equal(app.calls.at(-1)[1], '/shop');
     assert.equal(app.calls[0][0], 'signUp');
@@ -112,4 +112,13 @@ test('recovery callback stays under the GitHub Pages path', async () => {
   const app = mount('PasswordRecoveryPage', { base: '/ERP-GSCM-401/' });
   field(app, 'Email', 'jane@example.com'); await submit(app);
   assert.equal(app.calls[0][2].redirectTo, 'https://glazed.example/ERP-GSCM-401/update-password');
+});
+
+test('signup accepts an email address in the username field and opens the shop', async () => {
+  const app = mount('PortalSignupPage');
+  field(app, 'Username or email', 'Jane@Example.com'); field(app, 'Password', 'secret123');
+  await submit(app);
+  assert.equal(app.calls[0][0], 'signUp');
+  assert.equal(app.calls[0][1].username, 'Jane@Example.com');
+  assert.equal(app.calls.at(-1)[1], '/shop');
 });

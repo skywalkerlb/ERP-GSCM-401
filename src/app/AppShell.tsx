@@ -52,9 +52,8 @@ function ShellFrame({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <aside id="app-sidebar" className={cx('app-sidebar', drawer && 'is-open')}>
-        {/* ds-exception: user requested an exclamation point in the sidebar wordmark only. */}
         <SidebarNav
-          brand="Glazed!"
+          brand="Glazed"
           active={active}
           onSelect={(to) => navigate(to)}
           sections={sections.map((s) => ({

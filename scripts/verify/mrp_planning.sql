@@ -15,7 +15,7 @@ end $$;
 do $$
 declare
   loc bigint; supplier bigint; component bigint; parent bigint; customer bigint;
-  so bigint; po bigint; line bigint; i int; rows_count int;
+  so bigint; po bigint; line bigint; i int; rows_count int; kit bigint; kit_so bigint; mo bigint; demand numeric;
 begin
   insert into locations(code,name,kind) values ('__MRP','MRP test kitchen','kitchen') returning id into loc;
   insert into suppliers(code,name) values ('__MRP','MRP test supplier') returning id into supplier;
@@ -88,6 +88,23 @@ begin
   update sales_orders set requested_for=public._ts_on('2030-01-10') where so_number='__MRP_SO_2';
   update po_lines set qty_ordered=18,expected_on='2030-01-09' where id=line;
   perform pg_temp.assert_mrp(1,'{"gross_req":28,"scheduled_receipts":10,"net_req":13,"planned_order_qty":16,"requirement_date":"2030-01-08","order_by_date":"2030-01-05","projected_on_hand":3}');
+  -- Stocked kit sales do not consume the recipe; only unstarted builds do.
+  insert into items(sku,name,item_type,is_manufactured,is_sellable,list_price)
+    values ('__MRP_STOCKED_KIT','Stocked kit','kit',true,true,2) returning id into kit;
+  insert into bom_lines(parent_item_id,component_item_id,qty_per) values (kit,component,3);
+  insert into sales_orders(so_number,customer_id,location_id,requested_for)
+    values ('__MRP_KIT_SO',customer,loc,public._ts_on('2030-01-09')) returning id into kit_so;
+  insert into so_lines(so_id,item_id,qty,unit_price) values (kit_so,kit,10,2);
+  select coalesce(sum(qty),0) into demand from _mrp_demand('2030-01-07','2030-02-03',false) where item_id=component;
+  assert demand=28, 'Stocked kit sales must not explode into components';
+  insert into production_orders(mo_number,item_id,location_id,qty_planned,due_date)
+    values ('__MRP_MO',kit,loc,4,'2030-01-09') returning id into mo;
+  select coalesce(sum(qty),0) into demand from _mrp_demand('2030-01-07','2030-02-03',false) where item_id=component;
+  assert demand=40, 'Planned kit build must add its component demand';
+  update production_orders set status='in_progress' where id=mo;
+  select coalesce(sum(qty),0) into demand from _mrp_demand('2030-01-07','2030-02-03',false) where item_id=component;
+  assert demand=28, 'Started build components have already been issued';
+
   -- Explicitly verify the public report remains an invoker with restricted execution.
   assert not (select prosecdef from pg_proc where oid='mrp_weekly(date,integer,boolean)'::regprocedure);
   assert not has_function_privilege('anon','mrp_weekly(date,integer,boolean)','execute');

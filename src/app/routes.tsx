@@ -8,6 +8,7 @@ import { freshnessRoutes } from '@/features/freshness/routes';
 import { inventoryRoutes } from '@/features/inventory/routes';
 import { itemsRoutes } from '@/features/items/routes';
 import { labelsRoutes } from '@/features/labels/routes';
+import { discountsRoutes } from '@/features/discounts/routes';
 import { mrpRoutes } from '@/features/mrp/routes';
 import { ordersRoutes } from '@/features/orders/routes';
 import { portalRoutes } from '@/features/portal/routes';
@@ -63,6 +64,7 @@ export const routes: RouteObject[] = [
       // Static inventory paths (labels, transfers...) win over /inventory/:itemId automatically.
       ...inventoryRoutes,
       ...labelsRoutes,
+      ...discountsRoutes,
       ...purchasingRoutes,
       ...suppliersRoutes,
       ...mrpRoutes,

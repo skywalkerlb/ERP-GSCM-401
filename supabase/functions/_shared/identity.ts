@@ -11,3 +11,10 @@ export function usernameFromEmail(email: string | null | undefined): string | nu
   const username = normalized.slice(0, -suffix.length);
   return USERNAME_PATTERN.test(username) ? username : null;
 }
+
+/** Public email signup must not impersonate an internal username identity. */
+export function isSignupEmail(value: string): boolean {
+  const email = normalizeUsername(value);
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    && !email.endsWith(`@${USERNAME_DOMAIN}`);
+}

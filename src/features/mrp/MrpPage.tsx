@@ -12,7 +12,7 @@ import { useLocations } from '@/hooks/useLocations';
 import { formatDate, formatMoney, formatNumber, formatWeekday } from '@/lib/format';
 import { rpc } from '@/lib/rpc';
 import type { AutoReplenishPo, Item, MrpRow } from '@/types/domain';
-import { driversFor, useMrpWeekly, usePlacedOrders, type DriverRow } from './api';
+import { driversFor, useMrpWeekly, usePlacedOrders, usePlannedProduction, type DriverRow } from './api';
 import '@/features/items/stock.css';
 
 interface ItemPlan { item_id: number; sku: string; name: string; uom: MrpRow['uom']; supplier_id: number | null; supplier_name: string | null; lead: number; pack: number; weeks: MrpRow[]; planned: number; expedite: boolean }
@@ -29,6 +29,7 @@ export default function MrpPage() {
   const mrpQ = useMrpWeekly(forecast);
   const baseQ = useMrpWeekly(false);
   const ordersQ = usePlacedOrders();
+  const productionQ = usePlannedProduction();
   const bomQ = useBomLines();
   const itemsQ = useItems();
   const costsQ = useItemCosts();
@@ -39,7 +40,7 @@ export default function MrpPage() {
   const costOf = useMemo(() => costLookup(costsQ.data, suppliedQ.data, itemsQ.data), [costsQ.data, suppliedQ.data, itemsQ.data]);
   const kitchen = locationsQ.data?.find((l) => l.kind === 'kitchen') ?? locationsQ.data?.[0];
   const recipeParents = (itemsQ.data ?? []).filter((i) => i.is_active && bomQ.data?.some((b) => b.parent_item_id === i.id));
-  const queries = [mrpQ, baseQ, ordersQ, bomQ, itemsQ, costsQ, suppliedQ, locationsQ];
+  const queries = [mrpQ, baseQ, ordersQ, productionQ, bomQ, itemsQ, costsQ, suppliedQ, locationsQ];
   const error = queries.find((q) => q.error)?.error;
   const retry = () => { for (const q of queries) void q.refetch(); };
 
@@ -138,7 +139,7 @@ export default function MrpPage() {
       <Card title="How this plan is worked out" subtitle="Single-level MRP, one component at a time, week by week.">
         <div className="gz-grid-2 text-body-sm">
           <ul style={{ margin: 0, paddingLeft: 'var(--space-4)' }}>
-            <li><strong>Gross requirement</strong> = confirmed sales-order quantity × each recipe or kit quantity per parent{forecast ? ', plus the latest forecast × quantity per' : ''}. Overdue orders count in week 1.</li>
+            <li><strong>Gross requirement</strong> = confirmed sales-order quantity × recipe quantity, plus planned stocked-kit production × its recipe{forecast ? ', plus the latest forecast × quantity per' : ''}. Overdue orders count in week 1.</li>
             <li><strong>Scheduled receipts</strong> = quantity still due on sent purchase orders, using each line&apos;s expected date. Received and cancelled quantities are excluded.</li>
             <li><strong>Net requirement</strong> = the largest shortage during the week after subtracting starting stock and receipts due by each requirement date. A later receipt cannot cover an earlier need.</li>
           </ul>
@@ -146,7 +147,7 @@ export default function MrpPage() {
             <li><strong>Planned order</strong> = net requirement rounded up to the supplier pack size.</li>
             <li><strong>Order by</strong> = date it is first needed − the item&apos;s lead time. If that date has passed, the order is flagged <strong>Expedite</strong>.</li>
             <li><strong>Projected on hand</strong> = start + receipts + planned order − gross, carried into the next week.</li>
-            <li>Stock is pooled across locations. Manufacturing issues recipe components when a batch starts; selling a kit issues its components at checkout.</li>
+            <li>Stock is pooled across locations. Planned stocked-kit builds drive their component needs; other kits use components at checkout.</li>
           </ul>
         </div>
       </Card>
@@ -206,7 +207,7 @@ export default function MrpPage() {
 
       <DrillDialog
         plan={drill} onClose={() => setDrill(null)} weeks={weekDefs} itemMap={itemMap}
-        orders={ordersQ.data ?? []} bom={bomQ.data ?? []} forecast={forecast} base={baseByKey}
+        orders={ordersQ.data ?? []} production={productionQ.data ?? []} bom={bomQ.data ?? []} forecast={forecast} base={baseByKey}
       />
     </div>
   );
@@ -241,15 +242,15 @@ function WeekGrid({ plan }: { plan: ItemPlan }) {
   return <DataTable aria-label={`Weekly plan for ${plan.name}`} className="stk-mrp-grid" density="compact" columns={columns} rows={metrics.map((m) => ({ ...m, id: m.key }))} />;
 }
 
-function DrillDialog({ plan, onClose, weeks, itemMap, orders, bom, forecast, base }: {
+function DrillDialog({ plan, onClose, weeks, itemMap, orders, production, bom, forecast, base }: {
   plan: ItemPlan | null; onClose: () => void; weeks: Array<{ week_no: number; week_start: string; week_end: string }>; itemMap: Map<number, Item>;
-  orders: ReturnType<typeof usePlacedOrders>['data'] & object; bom: Parameters<typeof driversFor>[2]; forecast: boolean; base: Map<string, MrpRow>;
+  orders: ReturnType<typeof usePlacedOrders>['data'] & object; production: NonNullable<ReturnType<typeof usePlannedProduction>['data']>; bom: Parameters<typeof driversFor>[2]; forecast: boolean; base: Map<string, MrpRow>;
 }) {
   const locationsQ = useLocations();
   const locMap = useMemo(() => indexBy(locationsQ.data, (l) => l.id), [locationsQ.data]);
   const rows = useMemo<DriverRow[]>(() => {
     if (!plan) return [];
-    const list = driversFor(plan.item_id, orders, bom, itemMap, weeks);
+    const list = driversFor(plan.item_id, orders, bom, itemMap, weeks, production);
     if (forecast) {
       for (const w of plan.weeks) {
         const diff = toNumber(w.gross_req) - toNumber(base.get(`${plan.item_id}:${w.week_no}`)?.gross_req);
@@ -257,13 +258,13 @@ function DrillDialog({ plan, onClose, weeks, itemMap, orders, bom, forecast, bas
       }
     }
     return list.sort((a, b) => a.weekNo - b.weekNo || (a.needDate ?? '').localeCompare(b.needDate ?? ''));
-  }, [plan, orders, bom, itemMap, weeks, forecast, base]);
+  }, [plan, orders, production, bom, itemMap, weeks, forecast, base]);
   const total = rows.reduce((s, r) => s + r.qty, 0);
 
   return (
     <Dialog
       open={plan !== null} onClose={onClose} size="lg" title={plan ? `What drives ${plan.name}` : 'Drivers'}
-      description="Open sales orders and the parent items that need this component."
+      description="Sales and planned production orders that need this component."
       footer={<Button onClick={onClose}>Close</Button>}
     >
       {plan && (
@@ -273,7 +274,7 @@ function DrillDialog({ plan, onClose, weeks, itemMap, orders, bom, forecast, bas
           columns={[
             { key: 'week', header: 'Week', render: (r) => `Week ${r.weekNo}` },
             { key: 'need', header: 'Needed', render: (r) => <span className="gz-num">{formatDate(r.needDate)}</span> },
-            { key: 'so', header: 'Source', render: (r) => (r.kind === 'forecast' ? <Badge tone="accent">Forecast</Badge> : <Link className="gz-link gz-mono" to={`/orders/${r.soId}`}>{r.soNumber}</Link>) },
+            { key: 'so', header: 'Source', render: (r) => (r.kind === 'forecast' ? <Badge tone="accent">Forecast</Badge> : <Link className="gz-link gz-mono" to={r.kind === 'production' ? `/production/${r.soId}` : `/orders/${r.soId}`}>{r.soNumber}</Link>) },
             { key: 'loc', header: 'Pickup at', render: (r) => (r.locationId ? locMap.get(r.locationId)?.name ?? '—' : '—') },
             { key: 'parent', header: 'Parent item', render: (r) => (r.parent ? r.parent.name : r.kind === 'forecast' ? 'Forecast sales' : 'This item') },
             { key: 'pq', header: 'Parent qty', align: 'right', render: (r) => (r.kind === 'forecast' ? '—' : formatNumber(r.parentQty, 0)) },

@@ -3,7 +3,7 @@ import { fetchRows, toNumber } from '@/features/items/api';
 import { businessDate } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { reports } from '@/lib/rpc';
-import type { BomLine, Item, MrpRow, SalesOrder, SoLine } from '@/types/domain';
+import type { BomLine, Item, MrpRow, ProductionOrder, SalesOrder, SoLine } from '@/types/domain';
 
 export const MRP_WEEKS = 4;
 
@@ -29,6 +29,13 @@ export function usePlacedOrders() {
   });
 }
 
+export function usePlannedProduction() {
+  return useQuery({
+    queryKey: queryKeys.mrp.scope('planned-production'),
+    queryFn: () => fetchRows<ProductionOrder>('production_orders', { eq: { status: 'planned' }, order: [['due_date']] }),
+  });
+}
+
 export interface DriverRow {
   key: string;
   soId: number | null;
@@ -40,13 +47,13 @@ export interface DriverRow {
   parentQty: number;
   qtyPer: number;
   qty: number;
-  kind: 'order' | 'forecast';
+  kind: 'order' | 'forecast' | 'production';
 }
 
 /** Which sales orders (and parent items) create a component's gross requirement. Mirrors mrp_weekly's explosion. */
 export function driversFor(
   componentId: number, orders: PlacedOrder[], bom: readonly BomLine[], items: Map<number, Item>,
-  weeks: Array<{ week_no: number; week_start: string; week_end: string }>,
+  weeks: Array<{ week_no: number; week_start: string; week_end: string }>, production: readonly ProductionOrder[] = [],
 ): DriverRow[] {
   if (weeks.length === 0) return [];
   const first = weeks[0]!;
@@ -67,10 +74,21 @@ export function driversFor(
         out.push({ key: `${order.id}-${l.id}-direct`, soId: order.id, soNumber: order.so_number, locationId: order.location_id, needDate, weekNo, parent, parentQty: remaining, qtyPer: 1, qty: remaining, kind: 'order' });
       }
       for (const b of bom) {
-        if (b.parent_item_id === l.item_id && b.component_item_id === componentId) {
+        if (b.parent_item_id === l.item_id && b.component_item_id === componentId && !(parent?.item_type === 'kit' && parent.is_manufactured)) {
           out.push({ key: `${order.id}-${l.id}-${b.id}`, soId: order.id, soNumber: order.so_number, locationId: order.location_id, needDate, weekNo, parent, parentQty: remaining, qtyPer: toNumber(b.qty_per), qty: remaining * toNumber(b.qty_per), kind: 'order' });
         }
       }
+    }
+  }
+  for (const mo of production) {
+    const parent = items.get(mo.item_id);
+    if (!parent || parent.item_type !== 'kit' || !parent.is_manufactured || mo.status !== 'planned') continue;
+    const weekNo = weekOf(mo.due_date);
+    if (weekNo === null) continue;
+    for (const b of bom) if (b.parent_item_id === mo.item_id && b.component_item_id === componentId) {
+      out.push({ key: `mo-${mo.id}-${b.id}`, soId: mo.id, soNumber: mo.mo_number, locationId: mo.location_id,
+        needDate: mo.due_date, weekNo, parent, parentQty: toNumber(mo.qty_planned), qtyPer: toNumber(b.qty_per),
+        qty: toNumber(mo.qty_planned) * toNumber(b.qty_per), kind: 'production' });
     }
   }
   return out;

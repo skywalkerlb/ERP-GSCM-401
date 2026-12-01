@@ -126,7 +126,7 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const toast = useToast();
   const refs = useMakeRefs();
   const { data: locations = [] } = useLocations();
-  const kitchens = locations.filter((l) => l.kind === 'kitchen');
+  const kitchens = locations.filter((l) => l.is_active);
   const makeable = refs.items.filter((i) => i.is_manufactured && i.is_active);
 
   const [itemId, setItemId] = useState('');
@@ -184,7 +184,7 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
           <TextField
             label={dozens ? 'Quantity (dozen)' : `Quantity (${item?.uom ?? 'units'})`}
             type="number"
-            min={1}
+            min={0}
             step={dozens ? 1 : 'any'}
             value={qty}
             onChange={(e) => setQty(e.target.value)}

@@ -35,7 +35,7 @@ I read README.md, PROGRESS.md, DESIGN_SYSTEM.md, components/index.d.ts, tokens.j
   - Seasonality: `season_start_md`, `season_end_md`.
   - Other: `pack_size`, `is_active`.
 - `item_suppliers(item_id, supplier_id, supplier_sku, unit_cost, quoted_lead_time_days, pack_size, is_preferred)`
-- `bom_lines(parent_item_id, component_item_id, qty_per)`. These are single-level. Kits (`item_type='kit'`) are assembled when sold. Finished donuts are made by production orders.
+- `bom_lines(parent_item_id, component_item_id, qty_per)`. These are single-level. Ordinary kits are assembled when sold; manufactured kits are produced into inventory and sold from stock. Manufactured items use production orders.
 - `suppliers(id, code, name, contact_name, email, phone, address, terms_label 'Net 30', terms_days, quoted_lead_time_days, notes, is_active)`
 - `customers(id, auth_user_id null, name, kind walk_in|retail|business, email, phone, home_location_id)`
 - `profiles(user_id uuid PK, full_name, role app_role, home_location_id, customer_id)`
@@ -78,7 +78,7 @@ Result: Σ`value_total` equals Σ ledger `value_delta`, which equals GL account 
 **Documents**
 - Sales:
   - `sales(id, receipt_no, location_id, business_date, sold_at, cashier_id, customer_id, channel pos|sales_order|exchange|history_batch, ticket_count, subtotal, discount_total, tax_total, total, payment_method, tendered, change_due, sales_order_id, exchange_return_id)`
-  - `sale_lines(id, sale_id, item_id, condition, qty, unit_price, discount_amt, line_net, unit_cost, cogs_total, qty_returned)`. Kit lines store the cost of their exploded components.
+  - `sale_lines(id, sale_id, item_id, condition, qty, unit_price, discount_amt, line_net, unit_cost, cogs_total, qty_returned)`. Ordinary kit lines store the cost of their exploded components; manufactured kit lines store finished-stock cost.
 - Returns:
   - `returns(id, return_no, sale_id, location_id, kind return|exchange, refund_total, net_due, exchange_sale_id, processed_by, returned_at)`
   - `return_lines(return_id, sale_line_id, item_id, qty, disposition restock|quality_failure, reason_code, refund_amt, cost_amt)`
@@ -141,7 +141,7 @@ Result: Σ`value_total` equals Σ ledger `value_delta`, which equals GL account 
 
 | RPC | Inventory ledger | Cost | GL |
 |---|---|---|---|
-| `complete_sale(p_location_id, p_lines[{item_id,qty,condition,discount_pct?}], p_order_discount{type,value}?, p_payment{method,tendered}, p_customer_id?)` → `{sale_id, receipt_no, total, change_due}` | `sale` out per line. Kits explode to their components. | WAC out; `sale_lines.unit_cost` stored | Dr Cash / Cr Sales, Cr Tax; Dr COGS / Cr Inventory |
+| `complete_sale(p_location_id, p_lines[{item_id,qty,condition,discount_pct?}], p_order_discount{type,value}?, p_payment{method,tendered}, p_customer_id?)` → `{sale_id, receipt_no, total, change_due}` | `sale` out per line. Ordinary kits explode to components; manufactured kits issue finished stock. | WAC out; `sale_lines.unit_cost` stored | Dr Cash / Cr Sales, Cr Tax; Dr COGS / Cr Inventory |
 | `process_return(p_sale_id, p_lines[{sale_line_id,qty,disposition,reason_code}], p_exchange_lines?, p_refund_method)` → `{return_id, return_no, refund_total, exchange_sale_id, net_due}` | `sale_return` in at the original `unit_cost`. A quality failure is also posted as `return_scrap` out with its reason. | Restock updates WAC | Dr Sales returns, Dr Tax / Cr Cash; Dr Inventory / Cr COGS; quality failure: Dr 5150 / Cr Inventory. An exchange also calls `_post_sale`, so cash is netted. |
 | `create_sales_order(p_customer_id, p_location_id, p_requested_for, p_lines, p_channel, p_notes)` → so_id | none (stock is allocated through a view) | – | – |
 | `place_pickup_order(p_location_id, p_pickup_at, p_lines)` (customer) | none | – | – |
@@ -157,7 +157,7 @@ Result: Σ`value_total` equals Σ ledger `value_delta`, which equals GL account 
 | `record_ap_payment(p_bill_id, p_amount, p_paid_on, p_method)` | – | – | Dr 2000 / Cr 1000 |
 | `auto_replenish(p_use_rop=true, p_use_mrp=true, p_horizon_days=7)` → `[{po_id, supplier, lines, total}]` | – | – | Creates draft POs grouped by preferred supplier. Skips items that already have an open draft. |
 | `apply_computed_reorder_points(p_item_ids?)` | – | – | Copies the calculated ROP into `items.reorder_point` |
-| `create_production_order(p_item, p_qty_planned, p_due_date)` | – | – | – |
+| `create_production_order(p_item, p_qty_planned, p_due_date, p_location_id)` | – | – | Active manufactured item with a BOM; location is an active shop or kitchen. |
 | `start_production_order(p_mo_id, p_qty_started)` | prod_issue: qty_started × BOM. Fails with a shortage list. | WAC out | Dr 1300 WIP / Cr 1200 |
 | `complete_production_order(p_mo_id, p_qty_good, p_defects[{kind,qty,reason_code}])` (good + scrap = started; rework is counted within good) | prod_receipt: good units at the rolled-up unit cost (`issued_value / qty_started`) | WAC in | Dr 1200 (good) and Dr 5200 (scrap) / Cr 1300 |
 | `generate_forecast(p_as_of, p_start, p_days)` → run_id | – | – | – |
@@ -207,25 +207,10 @@ Result: Σ`value_total` equals Σ ledger `value_delta`, which equals GL account 
   - score = 100·(w1·on_time + w2·fill + w3·lead_score).
   - rating: keep at 90 or above, watch at 75 or above, otherwise replace.
   - Payments: amount_owed, next_due_date, overdue_amount and pct_paid_on_time from the AP tables. These are shown but not scored.
-- **`mrp_weekly(p_start=current_date, p_weeks=4, p_include_forecast=false)`**: a plpgsql loop over component × week.
-  - gross = Σ `placed` sales-order qty in that week × qty_per (plus forecast × qty_per when the toggle is on).
-  - SR = scheduled receipts: remaining PO qty by `expected_on` week.
-  - Net requirement for week w = max(0, gross_w − (POH_{w−1} + SR_w)). The starting POH is total on_hand.
-  - Planned order = ceil_pack(net).
-  - requirement_date = the first sales-order date in that week that causes the shortage.
-  - order_by = requirement_date − lead time. Past order_by dates are flagged "Expedite".
-  - Returns long-format rows, which the UI pivots into the weekly grid.
-- **`production_report(p_from, p_to)`**:
-  - Reports qty planned, started, good, scrapped and reworked.
-  - Calculated metrics:
-    - yield = good/started
-    - scrap rate
-    - first-pass yield = (good − reworked)/started
-    - schedule attainment = good/planned
-    - on-time completion
-    - average cycle time (finished − started)
-    - cost per dozen
-  - Also shows a Pareto of scrap reasons, broken down by item and by day.
+- **`mrp_weekly(p_start=today, p_weeks=4, p_include_forecast=false)`**: a recursive SQL calculation over purchasable items and weeks.
+  - Gross demand includes outstanding placed sales and optional forecast, exploded through single-level BOMs. Manufactured-kit sales and forecasts do not explode their BOM: planned manufactured-kit production orders create component demand at their due dates. Started orders have already issued components.
+  - Company-wide stock and remaining sent-PO receipts are netted in date order. The planned order covers the peak shortage within each week, rounded to supplier packs; surplus carries forward. The order-by date is the first shortage date minus lead time.
+- **`production_report(p_from, p_to)`**: lists orders of all statuses created in the inclusive Denver date range, with location, quantities and timestamps. Per-item metrics use only completed orders: yield = good/started, scrap rate = scrap/started, first-pass yield = (good − reworked)/started, schedule attainment = good/planned, and cost per good unit = issued value/good. Quantities and costs remain grouped by item to avoid combining unlike units.
 - **`pnl(p_from, p_to, p_location?)`** reads only from `journal_lines`:
   - Gross sales − returns − discounts = net sales.
   - Then COGS, waste, quality returns, scrap and adjustments give gross profit and gross margin %.
@@ -272,7 +257,7 @@ Result: Σ`value_total` equals Σ ledger `value_delta`, which equals GL account 
 | Baker | Production, bake plan, kitchen receiving, adjustments, transfers, waste |
 | Customer | Customer portal only |
 
-All account-management changes target lower-level accounts only: no self, peer, superior or owner changes. Management spans all shops; home location is a default. Public signup requires only username/password, signs in immediately without email verification, and creates customers. Usernames are case-insensitive, 3–30 letters, digits or underscores. Existing email logins remain valid. Reserved internal username identities are never contact addresses; customer records are not automatically linked by an unverified email match.
+All account-management changes target lower-level accounts only: no self, peer, superior or owner changes. Management spans all shops; home location is a default. Public signup accepts email or username with a password, signs in immediately without email verification, and creates customers. Usernames are case-insensitive, 3–30 letters, digits or underscores. Email signup uses the real email Auth identity; existing email logins remain valid. Reserved internal username identities are never contact addresses; customer records are not automatically linked by an unverified email match.
 
 **Demo accounts** are created by the seed through the admin API with `email_confirm: true`:
 - owner@example.com

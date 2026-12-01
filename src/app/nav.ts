@@ -42,6 +42,7 @@ export const NAV: NavSection[] = [
       { to: '/inventory/adjust', label: 'Adjust stock', icon: 'edit', roles: ACCESS.bakery },
       { to: '/inventory/receive', label: 'Receive stock', icon: 'truck', roles: ACCESS.bakery },
       { to: '/inventory/labels', label: 'Barcode Labels', icon: 'tag', roles: ACCESS.bakery }, // ds-exception: User-requested page-name capitalization.
+      { to: '/discount-codes', label: 'Discount Codes', icon: 'tag', roles: ACCESS.manager }, // ds-exception: Title Case names requested by the user.
     ],
   },
   {

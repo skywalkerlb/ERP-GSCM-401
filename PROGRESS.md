@@ -4,26 +4,73 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-30.** Supplier updates are prepared for main: removed the intro subtitle, added Watch/Excellent chart guides, clarified 180-day metric windows and added database-backed Average Actual Lead Time boxes on overall/detail pages. PO receipt quantity release e3b30bb is already live. Discount changes remain on codex/discount-codes pending Supabase sign-in/migrations. Independent business registration remains live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/).
-- Permanent `wzsbtfzettxpczgulibd` and disposable demo `wnsimxaopjqwiajbiina` have all 30 migrations and current People/onboarding functions. Registration is enabled only on the real backend; both projects require private-only Realtime channels.
-- Existing records, memberships and Auth credentials were preserved. Private backups were restored and migrated locally; fingerprints across all 73 original public/Auth tables matched before/after hosted migration. Backups/proofs are retained in ignored `.env.tenancy-backups/20261119-multibusiness/`.
-- Public live signup created two independent businesses, switched between them and verified shop isolation; only temporary fixtures were removed. All six live demo roles pass entry, refresh and exit. Valid private channels subscribe; foreign topics and legacy public channels are rejected.
-- 95 JavaScript and 13 TypeScript tests, build/typechecks, design lint, both-theme browser regressions and five rollback SQL suites pass. SQL includes the actual 216-case role matrix, cross-business reads/writes/FKs, signup privacy, scoped reset and stored Realtime topic boundaries.
-- Final feature release `803ffdd` published successfully in Pages run `44671980753`, including mobile selectors and safe access-fallback refresh. Former backend was retired by a separate authorized operation; reset guards retain its ID. Staff invitation SMTP remains deferred.
+**As of 2026-11-30.** Full release preparation is underway at the user's request, including all pending production/MRP, email signup, navigation wording and discount-code changes from origin/codex/discount-codes. Combined build, design lint, 113 JS tests, 13 TS tests and the full both-theme browser suite pass. Demo production/MRP/discount/checkout/isolation suites and 84 accounting/security assertions pass; the real migration rehearsal waited on an existing data import and timed out without changes. The complete source release is being committed; main publication remains pending real database migration.
+- Real Supabase has 30 migrations; demo has all 39, including six production migrations, two discount migrations and the forward catalog planning fix. Real deployment awaits completion of an existing data import.
+- Both databases are reachable through existing private database credentials; CLI access token is unavailable, but no CLI login is needed for SQL deployment.
+- Catalog fixture testing reproduced the timeout; materialized capacity/estimate boundaries reduce the full portal suite from a 120-second timeout to 5.4 seconds. Legacy security assertions/fixtures have been updated for existing tenant boundaries and customer-only signup rather than weakening database security.
+- Private historical backups remain in ignored .env.tenancy-backups/; fresh real/demo full-release backups are saved in .env.tenancy-backups/20261130-full-release/. Staff invitation SMTP remains deferred.
 
 ## In-flight Work
-- Publishing the supplier-only update to main; exact-release verification passed. Discount deployment is waiting for the user to return and complete Supabase sign-in; restart its CLI login then.
+- Source integration and demo validation are complete. Commit and back up the full release on GitHub, then publish main after real migration and verification.
+- Existing real-database data-loading transaction blocks production schema updates; do not interrupt it. Complete real rehearsal/migration and post-deploy verification after it finishes; no blocking migration query remains queued.
 
 ## Next Steps
-0. Push the verified supplier release to main and verify GitHub Pages publication. Resume discount database deployment when the user returns; it remains authorized but has not run.
-1. Open Create a business from login, or sign in to an existing business and use the Business selector to create/switch businesses.
-2. Owners configure locations, suppliers, items/recipes and opening stock/accounting balances; assign staff in People after SMTP is configured.
-3. Retain private migration/cleanup backups. Forecast and usage-based purchasing metrics need real history; demo reset scheduling remains out of scope.
+1. Finish database backups and rollback validation, then deploy required Supabase migrations.
+2. Commit all completed source/documentation changes, push main and verify Pages and live application endpoints.
+3. Retain private backups and safety stash. Owners configure their business; configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- No supplier questions remain. Supabase sign-in will be completed when the user returns; no further deployment permission is needed. Project due date remains unspecified.
+- No input or additional deployment permission is needed for the authorized full release. Project due date remains unspecified.
 
 ## Recent Changes
+### 2026-11-30: Prepare full pending release (Codex)
+- **What:** Combined production/MRP, email signup, navigation punctuation and managed discounts for the requested full release.
+- **Why:** The user requested all changes pushed and published, including Supabase updates where needed.
+- **How:** Integrated discount features and combined tests; retained production/signup/supplier work. Modernized legacy security fixtures and added a forward catalog planning fix after reproducing the timeout.
+- **Files:** Pending application, migrations, verification suites, README, CONTRACT, PROGRESS and archive.
+- **Preferences learned:** Publish all completed pending changes together for this release.
+- **Correction sweep:** Preserved all existing changes and included the deferred discount feature; no backend reset or reseed.
+- **Rework:** Existing Supabase SQL credentials replace unavailable CLI login; obsolete tests are aligned with tenant isolation.
+- **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Demo production/MRP/BOM/discount/access/isolation and actual checkout GL/stock rollback checks pass; 84 accounting/security assertions pass. Deployed catalog suite passes in 4s; live catalog responds in 358ms. All six live demo roles and report/discount APIs pass. Real rehearsal rolled back after waiting on the existing import. Old pre-tenancy bootstrap suite is inapplicable; current registration is covered by business isolation.
+- **Design review:** Shared Glazed components/tokens retained; documented Title Case exceptions include discount controls.
+- **Follow-ups:** Backups and demo deployment complete. Publish the full source release to GitHub; migrate real after its import completes, then publish/verify Pages.
+
+### 2026-11-30: Accept email addresses for customer signup (Codex)
+- **What:** Allow email or username signup with normalized email sign-in and updated field guidance.
+- **Why:** The user requested email addresses as usernames while retaining regular usernames.
+- **How:** Send real email identities directly to Auth, preserving internal username identities, customer roles and business selection. Reserved internal email signup is rejected; no migration needed.
+- **Files:** Shared identity helper, useAuth, AuthPages, auth tests, README, architecture, CONTRACT, PROGRESS and archive.
+- **Preferences learned:** Email or username signup; recorded in README §8.5.
+- **Correction sweep:** Updated current signup requirements throughout code and documentation; historical migrations/logs retained.
+- **Rework:** Browser fixture now resolves the shop before opening signup and handles required-field labels; system Chrome substitutes for missing Playwright browser.
+- **Validation:** 102 JS tests, production build (including typecheck), design lint and full mocked browser suite pass. Signup request/duplicate-error coverage and visual review pass in both themes on desktop/mobile using system Chrome outside the sandbox. Hosted signup was not mutated.
+- **Design review:** Existing Glazed TextField and tokens retained; both themes reviewed at 1440px and 390px without overflow. No design exceptions.
+- **Follow-ups:** Local only; no publication requested.
+
+### 2026-11-30: Remove navigation wordmark punctuation (Codex)
+- **What:** Changed the top-left navigation brand to "Glazed" on desktop and the mobile drawer.
+- **Why:** The user requested removal of the exclamation point.
+- **How:** Updated the shared staff shell brand and removed its obsolete design exception.
+- **Files:** src/app/AppShell.tsx, README.md, PROGRESS.md and progress archive.
+- **Preferences learned:** Navigation branding has no exclamation point, replacing the earlier sidebar exception.
+- **Correction sweep:** Searched project branding and exception references; fixed the single UI instance and both current README references. Historical logs retained.
+- **Rework:** None.
+- **Validation:** Source sweep and design lint; no styling or behavior changes.
+- **Design review:** Shared SidebarNav and theme tokens retained for both themes; no design exceptions.
+- **Follow-ups:** Local change only; preserve unrelated in-flight work.
+
+### 2026-11-30: Pull GitHub updates and preserve local work (Codex)
+- **What:** Fast-forwarded main from 26d21b2 to 31ac53e and reapplied existing local work.
+- **Why:** The user requested a git pull.
+- **How:** Used Git autostash; reconciled progress-log conflicts by retaining both histories and combining current work snapshots.
+- **Files:** PROGRESS.md and docs/progress-archive/2026-11.md; other existing local edits preserved.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A.
+- **Rework:** Autostash application conflicted in two documentation files; resolved without changing feature code.
+- **Validation:** Checked Git conflict state, synchronization, whitespace and documentation markers; no application changes authored.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Continue production verification and deferred discount rollout; retain the safety stash until local work is accepted.
+
 ### 2026-11-30: Publish supplier scorecard and lead-time improvements (Codex)
 - **What:** Removed Suppliers subtitle; added fixed Watch=75/Excellent=90 guides, matching metric windows and fifth Average Actual Lead Time boxes on overall/detail pages with quoted averages underneath.
 - **Why:** The user requested these supplier changes and asked to push them to GitHub.
@@ -34,7 +81,6 @@
 - **Rework:** Prepared an independent release from origin/main to preserve deferred discount deployment and unrelated local tooling.
 - **Validation:** Implementation build/typecheck/design lint, four focused calculation/window tests and full both-theme/mobile browser suite pass. Exact supplier-only release typecheck, build, design lint, four focused tests and full browser suite also pass. Shared tokens/components retained; Title Case is the documented exception.
 - **Follow-ups:** Push main and verify Pages. No database/schema changes are required; discount rollout remains deferred.
-
 
 ### 2026-11-30: Publish per-receipt quantities independently (Codex)
 - **What:** Added QTY Recieved to PO Receipt history; each row sums only that receipt’s quantities using Glazed QtyCell with dozen conversion disabled.
@@ -47,6 +93,38 @@
 - **Validation:** Exact receipt-only release typecheck, production build, design lint and whitespace checks pass. No tokens, layout styles or API behavior changed; both themes use shared DataTable/QtyCell styles.
 - **Follow-ups:** Verify main push and Pages publication. Discount rollout remains pending user sign-in; no Supabase mutation occurred.
 
+### 2026-11-25: Verify hosted executor access (Codex)
+- **What:** Applied executor role membership and tenant policy migrations on demo only.
+- **Why:** Hosted Supabase does not permit direct Auth schema usage grants to the custom executor.
+- **How:** Demo production, BOM, MRP, access and business-isolation rollback checks passed; customer catalog test timed out and broad legacy assertions returned findings requiring review.
+- **Files:** Three executor migrations, security assertion, CONTRACT and PROGRESS; demo migration history.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A.
+- **Rework:** Retained tenant-scoped system behavior and granted the policy access to its boolean system check.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Investigate catalog performance and assertion findings before deploying real database or publishing frontend. Demo report may be incompatible with the published frontend. Private backups retained in .env.tenancy-backups/20261125-production/.
+
+### 2026-11-25: Expand production, stocked kits and reporting (Codex)
+- **What:** Added active shop production, manufactured-kit stock handling, planned-kit MRP demand, and an all-status production report grouped by item; simplified production forms and added browser and rollback test coverage.
+- **Why:** Meet production order requirements while keeping a simple workflow and preventing double consumption or mixed-unit metrics.
+- **How:** Added ordered migrations and updated UI, API types, report, architecture, documentation and tests. Build, typecheck, design lint, eight MRP tests and both-theme browser regression pass. Disposable local PostgreSQL rollback suites pass for production kits, production report, BOM consumption, MRP, customer portal and business isolation. The six migrations are applied to demo only; the customer catalog test timed out and legacy assertion findings need review.
+- **Files:** Production and MRP features, domain types, six migrations, production kit and report SQL tests, browser verification, README, CONTRACT, architecture, archive and PROGRESS.
+- **Preferences learned:** Scrap cost is expensed; ordinary kits are assembled at sale and manufactured kits sell from finished stock. Report range uses creation dates.
+- **Correction sweep:** N/A.
+- **Rework:** Added manufactured-kit MRP drivers to avoid exploding already-stocked kit sales. Hosted demo rollback testing exposed missing Auth schema usage for the existing executor role; a direct grant was ineffective under hosted schema ownership; role membership and a system-session policy adjustment pass isolation and access tests, but customer catalog verification timed out.
+- **Design review:** Existing Glazed controls and tokens retained; browser regression covers both themes. No new design exceptions.
+- **Follow-ups:** Demo has migrations 20261125000001–006; real database and frontend remain unchanged. Diagnose catalog timeout and review assertion results before continuing. Private backups are in .env.tenancy-backups/20261125-production/.
+
+### 2026-11-25: Simplify production order entry (Codex)
+- **What:** Generalized production location and quantity labels, added explicit defect reason selection and displayed actual issued components.
+- **Why:** Support in-house processing beyond donuts and make production records easier to understand.
+- **How:** Reused Glazed controls, retained automatic scrap quantities and blocked known shortages.
+- **Files:** ProductionPage.tsx, ProductionDetailPage.tsx, PROGRESS.md.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A.
+- **Rework:** None.
+- **Design review:** Existing Glazed controls and tokens retained; browser checks cover both themes.
+- **Follow-ups:** See integrated production entry above for verification and rollout status.
 
 ### 2026-11-20: Implement and deploy independent business registration (Codex)
 - **What:** Shipped public owner registration, independent businesses/memberships, switching, shareable shops and a compact login with expandable demo access.
@@ -58,85 +136,6 @@
 - **Rework:** Rehearsal caught signup membership leakage and scoped-reset back-link cycles; fixed before rollout. Added whole-document refresh when a persisted membership is invalidated, matching explicit switching. Integrated concurrent deployment/CLI and authorized-retirement records without dropping source changes.
 - **Design review:** Glazed components/tokens, visible labels/focus, one primary action, light/dark desktop/mobile reviewed. Long business/location names remain visible without horizontal overflow at 390px; wrapped staff/shop headers keep selectors usable. No new design exceptions; existing README §8.1 exceptions retained.
 - **Follow-ups:** Retain ignored backups. Configure SMTP before real invitations. No automatic demo reset scheduled; no feature work remains.
-
-
-### 2026-11-19: Retire unused Supabase backend (Codex)
-- **What:** Permanently deleted only `eaphbcbklbcadokfcewc`; real and public-demo projects remain healthy.
-- **Why:** User explicitly approved retirement and requested implementation.
-- **How:** Verified exact paused project/organization, local environment/CLI link and all 81 published JS assets; Management API DELETE returned 200 and project disappeared. Exactly two Glazed projects remain ACTIVE_HEALTHY. Both Auth/settings and onboarding status return 200 with setup closed; Pages returns 200.
-- **Files:** README.md, supabase/CONTRACT.md, PROGRESS.md and progress archive; hosted project deletion.
-- **Preferences learned:** Permanently retire former backend; retain its ID in reset-protection guards. No additional backup requested.
-- **Correction sweep:** Updated current retained/paused wording in README and contract; preserved historical logs and reset guards.
-- **Rework:** Published-site network check required sandbox escalation.
-- **Follow-ups:** Documentation changes are local. No UI/API/schema changes or design exceptions.
-
-
-### 2026-11-19: Synchronize local main with GitHub (Codex)
-- **What:** Updated local `main` to GitHub's latest `main` at `8adfa19`.
-- **Why:** The user asked to pull all changes from GitHub.
-- **How:** Fetched the remote, preserved the two local commits on `pre-github-sync-20261119`, then synchronized `main` to `origin/main` without merging the older divergent snapshot.
-- **Files:** `PROGRESS.md`, `docs/progress-archive/2026-11.md`
-- **Preferences learned:** None
-- **Correction sweep:** N/A
-- **Rework:** None
-- **Follow-ups:** Review the preserved local setup commits before reapplying any changes to current main.
-
-
-### 2026-11-19: Deploy current main to GitHub and Supabase (Codex)
-- **What:** Synchronized latest GitHub main and redeployed People/onboarding to permanent and public-demo Supabase projects.
-- **Why:** User requested all current changes deployed to Git and Supabase.
-- **How:** Verified all 26 local migration versions already applied to both projects, deployed both functions using API bundling and retained existing configuration. Verified real/demo onboarding returns 200 with setup closed and People rejects unauthenticated access with 401. No seeds, resets, account edits or data changes.
-- **Files:** PROGRESS.md and archive; hosted Edge Function deployments.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** Integrated concurrent GitHub synchronization and local Supabase CLI config updates; retained both deployment records.
-- **Follow-ups:** Verify endpoint responses and final Pages deployment; owner configures real business. No UI changes or new design exceptions.
-
-
-### 2026-11-19: Update Supabase CLI configuration compatibility (Codex)
-- **What:** Updated the CLI config for v3.2.0, confirmed all 26 migrations already match production, and redeployed `people` and `onboarding`.
-- **Why:** The user asked to deploy to Supabase and GitHub.
-- **How:** Replaced the obsolete `inbucket` section with `local_smtp`; migration status showed no pending schema changes. Deployed both current functions to `wzsbtfzettxpczgulibd` with the CLI.
-- **Files:** `supabase/config.toml`, Supabase functions, `PROGRESS.md`, `docs/progress-archive/2026-11.md`
-- **Preferences learned:** None
-- **Correction sweep:** N/A
-- **Rework:** None
-- **Follow-ups:** Review the preserved older CLI setup commits before reapplying any of their changes to current main.
-
-
-
-### 2026-11-19: Prepare real-business location setup (Codex)
-- **What:** Added owner/admin location create/edit dialog, active-location selection and empty-business guidance; About distinguishes real records from demo history.
-- **Why:** A clean business needs a way to create real shops without reopening owner registration.
-- **How:** Glazed components/tokens, save_business_location RPC, preserved inactive history and cleared stale stored location IDs. Typecheck, design lint, production build, 364 JavaScript checks and both-theme browser regressions pass.
-- **Files:** Settings location UI, location provider, app shell, About and PROGRESS.
-- **Preferences learned:** Empty permanent business; preserve genuine accounts and public demo.
-- **Correction sweep:** N/A.
-- **Rework:** None.
-- **Design review:** Final design lint passed. Reviewed Glazed component props, light/dark screenshots, one primary action per view/dialog, semantic status tones, sentence-case voice, field labels, shared focus rings, dialog focus trap/return and close-button aria-label. No new deviations. Existing README §8.1 exceptions retained: Barcode Labels capitalization and sidebar Glazed! punctuation.
-- **Follow-ups:** Backend/UI integrated; both themes visually reviewed and browser tested. No design exceptions.
-
-
-### 2026-11-19: Clean permanent business database (Codex)
-- **What:** Removed all reviewed sample business records and eight seeded Auth identities; preserved three genuine accounts/passwords, profiles/customer links, business name and permanent owner claim.
-- **Why:** Start a real business with an empty catalog, shops, stock and history; keep public demo populated.
-- **How:** Restored private PostgreSQL backup locally; rehearsed exact cleanup/rollback; matched all table fingerprints under exclusive write/signup locks before atomic cleanup. Verified all removed-data tables empty, genuine passwords identical, owner registration closed and public demo unchanged.
-- **Files:** scripts/admin cleanup runner/SQL, location migration/UI, README, CONTRACT, PROGRESS; private ignored backup/manifests.
-- **Preferences learned:** Empty business, preserve real access, owner/admin location settings; sample data only in public demo.
-- **Correction sweep:** Removed misleading simulated-data claims from real About and clarified empty portal menu.
-- **Rework:** Merged concurrent public-demo deployment without losing its seed fix; installed PostgreSQL tools; local restore reported only pre-existing public schema. Initial live fingerprint guard rolled back safely because timezones serialized timestamps differently; normalized comparisons to UTC, rehearsed and succeeded.
-- **Follow-ups:** Owner enters real locations/master data/opening balances; configure SMTP. Live catalog and report views verified empty; final startup copy/UTC fingerprint fix published with this handoff. No new design exceptions.
-
-
-### 2026-11-19: Restore separate public demo backend (Codex)
-- **What:** Created and populated separate disposable demo `wnsimxaopjqwiajbiina`; configured all role accounts, migrations, Edge Functions, Auth and Actions secrets.
-- **Why:** Visitors need credential-free demo access using isolated sample data.
-- **How:** Paused unused former backend with authorization, retaining data and both persistent-project guards. Completed 210-day replay with no failed events and reconciled inventory/accounting. All 377 JS/TS tests, build/typechecks, design lint, both-theme browser regressions, five rollback SQL suites and public six-role/session/retry checks pass. Pages run `44642873404` succeeded; final documentation deployment `44643203905` published `ed727f2` successfully; 81 published JS assets use intended backends and exclude the demo service key. Applied the integrated location migration to demo (26 total).
-- **Files:** scripts/seed/run.ts, README.md, supabase/CONTRACT.md, PROGRESS.md and archive; hosted configuration and ignored local settings.
-- **Preferences learned:** Pause unused former backend to free the demo slot; finish task validation before deployment.
-- **Correction sweep:** Recorded deployment sequencing in README §8.4; used an isolated checkout, then integrated the validated/published location release without dropping either change. Existing automatic main publishing remains intact.
-- **Rework:** Fixed fresh Auth-created customer collision by linking seeded customer/profile atomically without deleting records. Verified the actual seed function on fresh and repeated execution. Installed declared browser dependencies and used system Chrome.
-- **Follow-ups:** Demo activation complete; automatic reset scheduling remains out of scope. No new UI changes or design exceptions in demo restoration.
 
 
 ## Archive Index

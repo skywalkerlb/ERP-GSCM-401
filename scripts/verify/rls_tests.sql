@@ -3,30 +3,47 @@
 -- Results land in the temp table _rls_results(label, ok, detail); the runner prints PASS/FAIL per row.
 -- Requires the schema (and, for the data-dependent tests, a seeded database; those tests record "skipped" otherwise).
 
+select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claim.role','',true);
 create temp table _rls_results (label text, ok boolean, detail text);
 create temp table _fx (k text primary key, id uuid, n bigint);
 grant all on _fx to public;   -- test roles read fixtures
 
 -- ---------------------------------------------------------------- fixtures (rolled back)
+-- Signup defaults to the original shop; provision an explicit membership when
+-- this suite is run with another active business, without changing that context.
 insert into _fx (k, id) values
   ('manager', gen_random_uuid()), ('cashier', gen_random_uuid()), ('baker', gen_random_uuid()),
   ('custA', gen_random_uuid()), ('custB', gen_random_uuid());
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
-select id, 'rls-test-' || k || '@example.invalid',
+select id, 'rls-test-' || id || '@example.invalid',
        case when k in ('manager', 'cashier', 'baker') then jsonb_build_object('role', k) else '{}'::jsonb end,
        jsonb_build_object('full_name', 'RLS test ' || k)
   from _fx;
+
+-- Public metadata must never grant staff access. Then assign fixture roles as
+-- trusted administration, mirroring the real membership-management workflow.
+insert into _rls_results select 'trigger: signup metadata cannot grant staff access',
+  not exists(select 1 from profiles where user_id in(select id from _fx) and role <> 'customer'), null;
+insert into customers(auth_user_id,name,kind,email)
+select f.id,'RLS test '||f.k,'retail','rls-test-'||f.id||'@example.invalid' from _fx f
+where not exists(select 1 from profiles p where p.user_id=f.id and p.business_id=public._active_business_id());
+insert into profiles(user_id,full_name,role,customer_id)
+select f.id,'RLS test '||f.k,'customer',c.id from _fx f
+join customers c on c.auth_user_id=f.id and c.business_id=public._active_business_id()
+where not exists(select 1 from profiles p where p.user_id=f.id and p.business_id=public._active_business_id());
+update profiles p set role=f.k::app_role from _fx f
+where p.user_id=f.id and p.business_id=public._active_business_id() and f.k in('manager','cashier','baker');
 
 -- a shop + stocked sellable item for the data-dependent tests
 insert into _fx (k, n)
 select 'shop', b.location_id from inventory_balances b
   join locations l on l.id = b.location_id and l.kind = 'shop'
   join items i on i.id = b.item_id and i.is_sellable and i.item_type = 'finished'
- where b.condition = 'fresh' and b.qty_on_hand >= 5 order by b.qty_on_hand desc limit 1;
+ where b.business_id=public._active_business_id() and b.condition = 'fresh' and b.qty_on_hand >= 5 order by b.qty_on_hand desc limit 1;
 insert into _fx (k, n)
 select 'item', b.item_id from inventory_balances b
   join items i on i.id = b.item_id and i.is_sellable and i.item_type = 'finished'
- where b.condition = 'fresh' and b.qty_on_hand >= 5 and b.location_id = (select n from _fx where k = 'shop')
+ where b.business_id=public._active_business_id() and b.condition = 'fresh' and b.qty_on_hand >= 5 and b.location_id = (select n from _fx where k = 'shop')
  order by b.qty_on_hand desc limit 1;
 
 -- ---------------------------------------------------------------- tiny harness
@@ -38,13 +55,13 @@ $$;
 -- profiles created by the signup trigger
 do $$
 begin
-  insert into _rls_results select 'trigger: staff profiles', (select count(*) from profiles where user_id in (select id from _fx where k in ('manager', 'cashier', 'baker'))) = 3, null;
+  insert into _rls_results select 'trusted fixtures: staff memberships', (select count(*) from profiles where business_id=public._active_business_id() and user_id in (select id from _fx where k in ('manager', 'cashier', 'baker'))) = 3, null;
   insert into _rls_results select 'trigger: customer profile + customers row',
     (select count(*) from profiles p join customers c on c.id = p.customer_id and c.auth_user_id = p.user_id
-      where p.role = 'customer' and p.user_id in (select id from _fx where k in ('custA', 'custB'))) = 2, null;
-  insert into _rls_results select 'trigger: staff roles are exact',
-    (select role::text from profiles where user_id = (select id from _fx where k = 'cashier')) = 'cashier'
-    and (select role::text from profiles where user_id = (select id from _fx where k = 'manager')) = 'manager', null;
+      where p.business_id=public._active_business_id() and p.role = 'customer' and p.user_id in (select id from _fx where k in ('custA', 'custB'))) = 2, null;
+  insert into _rls_results select 'trusted fixtures: staff roles are exact',
+    (select role::text from profiles where business_id=public._active_business_id() and user_id = (select id from _fx where k = 'cashier')) = 'cashier'
+    and (select role::text from profiles where business_id=public._active_business_id() and user_id = (select id from _fx where k = 'manager')) = 'manager', null;
 end $$;
 
 -- ---------------------------------------------------------------- anon
@@ -249,10 +266,17 @@ begin
   select count(*) into v_n from get_catalog_availability(); reset role;
   insert into _rls_results values ('customer can read the catalog', v_n > 0 or not exists (select 1 from items where is_sellable), 'rows: ' || v_n);
 
-  select location_id, item_id into v_cat from get_catalog_availability() limit 1;
+  -- Choose an open shop time rather than relying on the test machine's hour
+  -- or a weekday that a real location may have marked closed.
+  select c.location_id,c.item_id,
+         (d.day::date + coalesce(l.open_time,time '06:00')) at time zone 'America/Denver' as pickup
+    into v_cat from get_catalog_availability() c join locations l on l.id=c.location_id
+    cross join generate_series(public._today()+1,public._today()+7,interval '1 day') d(day)
+   where extract(dow from d.day)::int <> all(coalesce(l.closed_weekdays,'{}'::integer[]))
+   order by d.day,c.location_id,c.item_id limit 1;
   if v_cat.item_id is not null then
     set local role authenticated;
-    begin v_res := place_pickup_order(v_cat.location_id, now() + interval '2 days', jsonb_build_array(jsonb_build_object('item_id', v_cat.item_id, 'qty', 2)), 'rls test');
+    begin v_res := place_pickup_order(v_cat.location_id, v_cat.pickup, jsonb_build_array(jsonb_build_object('item_id', v_cat.item_id, 'qty', 2)), 'rls test');
       v_ok := true; v_msg := v_res::text;
     exception when others then v_ok := false; v_msg := sqlerrm; end;
     reset role; insert into _rls_results values ('customer can place a pickup order', v_ok, v_msg);
@@ -318,7 +342,7 @@ begin
   begin update profiles set role = 'manager' where user_id = a; get diagnostics v_n = row_count; v_ok := v_n = 0; v_msg := 'rows: ' || v_n;
   exception when others then v_ok := true; v_msg := sqlerrm; end;
   reset role;
-  insert into _rls_results values ('customer cannot promote themselves', v_ok and (select role from profiles where user_id = a) = 'customer', v_msg);
+  insert into _rls_results values ('customer cannot promote themselves', v_ok and (select role from profiles where business_id=public._active_business_id() and user_id = a) = 'customer', v_msg);
 
   set local role authenticated;
   begin update customers set name = 'hacked' where id <> (select my_customer_id()); get diagnostics v_n = row_count; v_ok := v_n = 0;

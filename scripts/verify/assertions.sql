@@ -192,12 +192,27 @@ select 'demo future data' as label, what
 -- check: RLS is enabled on every public table
 select 'RLS disabled' as label, c.relname
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
- where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity;
+ where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity
+   and c.relname not in ('business_account_defaults', 'business_reason_defaults');
 
--- check: ledger, document and GL tables have no write policies
+-- check: immutable business defaults are inaccessible to browser roles
+select 'browser privilege on internal defaults' as label, c.relname, r.role, p.priv
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  cross join (values ('anon'), ('authenticated')) r(role)
+  cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) p(priv)
+ where n.nspname = 'public' and c.relname in ('business_account_defaults', 'business_reason_defaults')
+   and has_table_privilege(r.role, c.oid, p.priv);
+
+-- check: ledger, document and GL tables have no permissive browser write policies
 select 'write policy on protected table' as label, tablename, policyname, cmd
   from pg_policies
  where schemaname = 'public' and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+   -- Restrictive tenant policies cannot grant writes. Executor-only policies
+   -- authorize RPCs, while authenticated retains no direct write privileges.
+   and permissive = 'PERMISSIVE'
+   and exists (select 1 from unnest(roles) r(role)
+                where case when r.role = 'public' then true
+                           else pg_has_role('authenticated', r.role, 'MEMBER') end)
    and tablename in ('inventory_transactions', 'inventory_balances', 'item_costs', 'journal_entries', 'journal_lines', 'gl_accounts',
         'sales', 'sale_lines', 'returns', 'return_lines', 'sales_orders', 'so_lines', 'transfers', 'transfer_lines',
         'inventory_adjustments', 'adjustment_lines', 'day_closes', 'production_orders', 'production_defects', 'purchase_orders',
@@ -218,17 +233,18 @@ select 'anon table privilege' as label, c.relname
  where has_table_privilege('anon', c.oid, 'SELECT') or has_table_privilege('anon', c.oid, 'INSERT')
     or has_table_privilege('anon', c.oid, 'UPDATE') or has_table_privilege('anon', c.oid, 'DELETE');
 
--- check: anon cannot execute any public function
+-- check: anon can execute only public business discovery functions
 select 'anon can execute' as label, p.oid::regprocedure::text as function
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
  where p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
+   and p.oid not in ('public.resolve_business(text)'::regprocedure, 'public.business_registration_status()'::regprocedure)
    and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e');
 
 -- check: internal helpers are not executable by signed-in users
 select 'helper executable by authenticated' as label, p.oid::regprocedure::text as function
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
  where p.prokind = 'f' and p.proname like '\_%'
-   and p.proname not in ('_bdate', '_today', '_ts_on', '_fmt_qty', '_in_season', '_season_start', '_mrp_demand')
+   and p.proname not in ('_bdate', '_today', '_ts_on', '_fmt_qty', '_in_season', '_season_start', '_mrp_demand', '_is_system', '_active_business_id', '_has_business_membership')
    and has_function_privilege('authenticated', p.oid, 'EXECUTE');
 
 -- check: PUBLIC cannot execute any public function

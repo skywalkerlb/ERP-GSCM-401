@@ -315,21 +315,16 @@ export interface ProductionKpis {
   yield: number | null; scrap_rate: number | null; first_pass_yield: number | null; schedule_attainment: number | null;
 }
 export interface ProductionReport {
-  summary: ProductionKpis & {
-    orders: number; qty_planned: number; qty_started: number; qty_good: number; qty_scrapped: number; qty_reworked: number;
-    on_time_rate: number | null; avg_cycle_hours: number | null; cost_per_dozen: number | null;
-  };
+  completed_orders: number;
   by_item: Array<ProductionKpis & {
-    item_id: number; sku: string; name: string; orders: number; qty_planned: number; qty_started: number; qty_good: number;
-    qty_scrapped: number; qty_reworked: number; cost_per_dozen: number | null;
+    item_id: number; sku: string; name: string; uom: string; orders: number;
+    qty_started: number; qty_good: number; qty_scrapped: number; qty_reworked: number; cost_per_unit: number | null;
   }>;
-  by_day: Array<{ date: string; orders: number; qty_started: number; qty_good: number; qty_scrapped: number; yield: number | null }>;
-  scrap_pareto: ParetoRow[];
-  rework_pareto: ParetoRow[];
   orders: Array<{
-    mo_id: number; mo_number: string; item_id: number; sku: string; name: string; due_date: string; finished_at: string;
-    qty_planned: number; qty_started: number; qty_good: number; qty_scrapped: number; qty_reworked: number;
-    yield: number | null; cycle_hours: number | null; cost_per_dozen: number | null; on_time: boolean;
+    mo_id: number; mo_number: string; name: string; sku: string; uom: string; location_name: string;
+    status: MoStatus; created_at: string; started_at: string | null; finished_at: string | null; due_date: string;
+    qty_planned: number; qty_started: number | null; qty_good: number | null; qty_scrapped: number | null;
+    qty_reworked: number | null; yield: number | null; cycle_hours: number | null;
   }>;
 }
 export interface ParetoRow { reason_code: string; label: string | null; qty: number; pct: number | null; cum_pct: number | null }
@@ -342,7 +337,7 @@ export interface SaleLineInput {
   item_id: number; qty: number; condition?: StockCondition;
   /** 0-100, per-line discount */ discount_pct?: number;
 }
-export interface OrderDiscount { type: 'pct' | 'amount'; value: number }
+export interface OrderDiscount { type: 'pct' | 'amount'; value: number; code?: string }
 export interface Payment { method: PaymentMethod; tendered?: number }
 
 export interface CompleteSaleParams extends WithAt {

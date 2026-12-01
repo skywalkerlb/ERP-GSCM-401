@@ -22,6 +22,7 @@ function domain<Root extends string>(root: Root) {
 
 export const queryKeys = {
   sales: domain('sales'),
+  discounts: domain('discounts'),
   orders: domain('orders'),
   returns: domain('returns'),
   inventory: domain('inventory'),

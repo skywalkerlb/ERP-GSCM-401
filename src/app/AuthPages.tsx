@@ -196,10 +196,10 @@ export function PortalSignupPage() {
   }
 
   return (
-    <AuthFrame title="Create your account" subtitle="Choose a username and password. No email needed.">
+    <AuthFrame title="Create your account" subtitle="Use your email or choose a username, then set a password.">
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         {error && <Alert tone="danger" title="Could not create the account">{error}</Alert>}
-        <TextField label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false} error={fieldErrors.username} hint="3–30 letters, numbers or underscores. Uppercase and lowercase count as the same username." value={username} onChange={(e) => setUsername(e.target.value)} required />
+        <TextField label="Username or email" autoComplete="username" autoCapitalize="none" spellCheck={false} error={fieldErrors.username} hint="Enter an email or use 3–30 letters, numbers or underscores. Uppercase and lowercase count as the same account." value={username} onChange={(e) => setUsername(e.target.value)} required />
         <TextField label="Password" type="password" autoComplete="new-password" error={fieldErrors.password} hint="At least 6 characters." value={password} onChange={(e) => setPassword(e.target.value)} required />
         <Button type="submit" variant="primary" size="lg" disabled={busy || !username.trim() || !password || isDemo}>
           {busy ? 'Creating account' : 'Create account'}

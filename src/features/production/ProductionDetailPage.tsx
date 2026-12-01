@@ -82,14 +82,14 @@ export default function ProductionDetailPage() {
         <div className="gz-stack">
           {mo.status === 'planned' && mayAct && <StartCard mo={mo} refs={refs} />}
           {mo.status === 'planned' && !mayAct && (
-            <Alert tone="info" title="Waiting to be started">A baker or manager starts this order when the ovens are ready.</Alert>
+            <Alert tone="info" title="Waiting to be started">A baker or manager starts this order when work is ready.</Alert>
           )}
           {mo.status === 'in_progress' && mayAct && <CompleteCard mo={mo} />}
           {mo.status === 'cancelled' && <Alert tone="info" title="This order was cancelled">No ingredients were used.</Alert>}
 
           {started ? (
             <Card title="Components consumed" subtitle="What the recipe pulled from stock when the order started." padded={false}>
-              <ConsumedTable mo={mo} refs={refs} issued={issued.data} loading={issued.isLoading} />
+              {issued.error ? <Alert tone="danger" title="Could not load issued components">{rpcErrorMessage(issued.error)}</Alert> : <ConsumedTable mo={mo} refs={refs} issued={issued.data} loading={issued.isLoading} />}
             </Card>
           ) : mo.status === 'planned' ? (
             <Card title="Recipe for the planned quantity" subtitle="Per the bill of materials; stock is checked at this location.">
@@ -142,7 +142,7 @@ function OrderHeader({ mo, mayAct }: { mo: ProductionOrderRow; mayAct: boolean }
       <PageHeader
         title={mo.mo_number}
         breadcrumb={[{ label: 'Make' }, { label: 'Production', to: '/production' }, { label: mo.mo_number }]}
-        subtitle={<>{mo.items?.name ?? 'Item'} at {mo.locations?.name ?? 'kitchen'}, due {formatDate(mo.due_date)}</>}
+        subtitle={<>{mo.items?.name ?? 'Item'} at {mo.locations?.name ?? 'location'}, due {formatDate(mo.due_date)}</>}
         actions={
           <>
             <StatusBadge status={mo.status} />
@@ -177,6 +177,7 @@ function StartCard({ mo, refs }: { mo: ProductionOrderRow; refs: ReturnType<type
   const reqs = refs.requirementsFor(mo.item_id, Number.isFinite(n) ? n : 0, mo.location_id);
   const error = !(n > 0) ? 'Enter a quantity above 0.' : undefined;
   const short = reqs.some((r) => r.short);
+  const hasRecipe = refs.bom.some((b) => b.parent_item_id === mo.item_id);
 
   const start = useMutation({
     mutationFn: () => rpc.startProductionOrder({ mo_id: mo.id, qty_started: n }),
@@ -191,19 +192,20 @@ function StartCard({ mo, refs }: { mo: ProductionOrderRow; refs: ReturnType<type
     <Card title="Start production" subtitle="Starting takes the ingredients out of stock and into work in progress.">
       <div className="gz-stack gz-stack--sm">
         <TextField
-          label="Quantity started (donuts)"
+          label={`Quantity started (${mo.items?.uom ?? 'units'})`}
           type="number"
-          min={1}
-          step={1}
+          min={0}
+          step="any"
           value={qty}
           onChange={(e) => setQty(e.target.value)}
           error={error}
           hint={n > 0 ? `${formatItemQty(n, mo.items ?? {})}; planned ${formatItemQty(mo.qty_planned, mo.items ?? {})}` : undefined}
         />
         <RequirementsTable rows={reqs} where={mo.locations?.name} />
-        {short && <p className="text-body-sm gz-muted">Starting will fail until the short components are in stock.</p>}
+        {!hasRecipe && <Alert tone="warning" title="Recipe needed">Add a recipe in <Link className="gz-link" to="/items">Items</Link> before starting.</Alert>}
+        {short && <p className="text-body-sm gz-muted">Add the missing components in <Link className="gz-link" to="/inventory">Inventory</Link> before starting.</p>}
         <div className="gz-row">
-          <Button variant="primary" size="lg" icon="flame" disabled={Boolean(error) || start.isPending} onClick={() => start.mutate()}>
+          <Button variant="primary" size="lg" icon="flame" disabled={Boolean(error) || short || !hasRecipe || start.isPending} onClick={() => start.mutate()}>
             {start.isPending ? 'Starting' : 'Start production'}
           </Button>
         </div>
@@ -221,7 +223,6 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
     const seen = new Set<string>();
     return (codes.data ?? []).filter((c) => (seen.has(c.code) ? false : (seen.add(c.code), true)));
   }, [codes.data]);
-  const firstReason = options[0]?.code ?? 'MISSHAPEN';
 
   const started = Number(mo.qty_started);
   const [good, setGood] = useState(String(started));
@@ -239,11 +240,11 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
     setScrap((cur) => {
       if (cur.length > 1) return cur;
       if (needed <= 0) return cur.length ? [] : cur;
-      const reason = cur[0]?.reason || firstReason;
+      const reason = cur[0]?.reason || '';
       if (cur[0] && cur[0].reason === reason && Number(cur[0].qty) === needed) return cur;
       return [{ reason, qty: String(needed) }];
     });
-  }, [needed, firstReason]);
+  }, [needed]);
 
   const issuedValue = Number(mo.issued_value);
   const unitCost = started > 0 ? issuedValue / started : 0;
@@ -278,7 +279,7 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
         <span className="text-body-sm gz-muted">
           {kind === 'scrap'
             ? `Explain ${formatNumber(needed)} scrapped ${needed === 1 ? 'unit' : 'units'} (${formatNumber(scrapSum)} explained).`
-            : 'Good donuts that needed fixing. Counted within good.'}
+            : 'Good units that needed fixing. Counted within good.'}
         </span>
       </div>
       {rows.map((r, i) => (
@@ -287,14 +288,14 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
             label="Reason"
             value={r.reason}
             onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, reason: e.target.value } : x)))}
-            options={options.map((o) => ({ value: o.code, label: o.label }))}
+            options={[{ value: '', label: 'Choose a reason' }, ...options.map((o) => ({ value: o.code, label: o.label }))]}
           />
           <div className="gz-row" style={{ alignItems: 'end', flexWrap: 'nowrap' }}>
             <TextField
               label="Units"
               type="number"
-              min={1}
-              step={1}
+              min={0}
+              step="any"
               value={r.qty}
               onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))}
             />
@@ -303,7 +304,7 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
         </div>
       ))}
       <div className="gz-row">
-        <Button size="lg" icon="plus" onClick={() => setRows([...rows, { reason: firstReason, qty: '' }])}>
+        <Button size="lg" icon="plus" onClick={() => setRows([...rows, { reason: '', qty: '' }])}>
           Add {kind} reason
         </Button>
       </div>
@@ -311,24 +312,24 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
   );
 
   return (
-    <Card title="Complete production" subtitle={`Started ${formatNumber(started)} donuts (${formatItemQty(started, mo.items ?? {})}). Log how many came out good.`}>
+    <Card title="Complete production" subtitle={`Started ${formatItemQty(started, mo.items ?? {})}. Log how many came out good.`}>
       <div className="gz-stack gz-stack--sm">
         <TextField
-          label="Good quantity (donuts)"
+          label={`Good quantity (${mo.items?.uom ?? 'units'})`}
           type="number"
           min={0}
           max={started}
-          step={1}
+          step="any"
           value={good}
           onChange={(e) => setGood(e.target.value)}
           error={!validGood ? `Enter a number from 0 to ${formatNumber(started)}.` : undefined}
           hint={validGood ? `${formatItemQty(goodN, mo.items ?? {})} good, yield ${formatPct(started > 0 ? goodN / started : null)}` : undefined}
         />
-        {defectEditor('scrap', scrap, setScrap)}
-        {defectEditor('rework', rework, setRework)}
+        {needed > 0 && defectEditor('scrap', scrap, setScrap)}
+        {rework.length > 0 ? defectEditor('rework', rework, setRework) : <Button icon="plus" onClick={() => setRework([{ reason: '', qty: '' }])}>Add rework</Button>}
 
         <Alert tone="info" title="Rolled-up cost">
-          Ingredients issued: {formatMoney(issuedValue)}. Good units cost {formatUnitCost(unitCost)} each ({formatMoney(unitCost * 12)} a dozen).
+          Ingredients issued: {formatMoney(issuedValue)}. Good units cost {formatUnitCost(unitCost)} per {mo.items?.uom ?? 'unit'}.
           {scrapValue > 0 && <> {formatMoney(scrapValue)} of scrapped ingredients moves to production scrap.</>}
         </Alert>
         {problems.length > 0 && <Alert tone="warning" title="Check these before completing">{problems.join(' ')}</Alert>}
@@ -347,7 +348,7 @@ function CompleteCard({ mo }: { mo: ProductionOrderRow }) {
 function ConsumedTable({ mo, refs, issued, loading }: {
   mo: ProductionOrderRow; refs: ReturnType<typeof useMakeRefs>; issued: Array<{ item_id: number; qty: number; value: number }> | undefined; loading: boolean;
 }) {
-  // Prefer the ledger (actual qty and value). Fall back to the recipe if the ledger rows cannot be read.
+  // Show the actual issue ledger, not a later version of the recipe.
   const rows: Requirement[] = useMemo(() => {
     if (issued && issued.length > 0) {
       return issued.map((r) => {
@@ -360,13 +361,12 @@ function ConsumedTable({ mo, refs, issued, loading }: {
         };
       }).sort((a, b) => a.name.localeCompare(b.name));
     }
-    return refs.requirementsFor(mo.item_id, Number(mo.qty_started), mo.location_id);
+    return [];
   }, [issued, refs, mo]);
 
   const total = rows.reduce((s, r) => s + r.cost, 0);
   const columns: DataTableColumn<Requirement>[] = [
     { key: 'name', header: 'Component', render: (r) => <div><div>{r.name}</div><div className="gz-mono gz-muted text-caption">{r.sku}</div></div> },
-    { key: 'qty_per', header: 'Per donut', align: 'right', render: (r) => <QtyCell qty={r.qty_per} uom={r.uom} dozens={false} /> },
     { key: 'required', header: 'Consumed', align: 'right', render: (r) => <QtyCell qty={r.required} uom={r.uom} dozens={false} /> },
     { key: 'unit_cost', header: 'Unit cost', align: 'right', render: (r) => <MoneyCell value={r.unit_cost} unitCost /> },
     { key: 'cost', header: 'Cost', align: 'right', render: (r) => <MoneyCell value={r.cost} strong /> },
@@ -410,11 +410,10 @@ function SummaryCard({ mo, planNo }: { mo: ProductionOrderRow; planNo?: string }
         {done && (
           <>
             {row('Good', formatItemQty(mo.qty_good, item))}
-            {row('Scrapped', `${formatNumber(mo.qty_scrapped)} units`)}
-            {row('Reworked', `${formatNumber(mo.qty_reworked)} units`)}
+            {row('Scrapped', formatItemQty(mo.qty_scrapped, item))}
+            {row('Reworked', formatItemQty(mo.qty_reworked, item))}
             {row('Yield', formatPct(yieldPct))}
             {row('Unit cost', formatUnitCost(mo.unit_cost))}
-            {row('Cost per dozen', formatMoney(Number(mo.unit_cost) * 12))}
           </>
         )}
         {mo.status === 'in_progress' && row('Ingredients issued', formatMoney(mo.issued_value))}
