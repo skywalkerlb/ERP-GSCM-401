@@ -4,6 +4,8 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
+
 - The company-wide Auto-replenish suggestion fix is live (Pages run 46771684232). Hosted Team 8 checks found no eligible automatic suggestions and confirmed a saved manual draft. The manual ordering option and both unavailable states passed frontend verification.
 **2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
 - All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
@@ -43,9 +45,9 @@
 - **Preferences learned:** None.
 - **Correction sweep:** Checked the single suggestion caller and both draft RPC paths.
 - **Rework:** Built on current GitHub main in an isolated checkout to preserve unrelated local edits.
-- **Validation:** Added browser coverage for exact RPC arguments, retry, cached results on error, empty success and both receiving modes. Full browser suite, build/typecheck, design lint, 113 JS tests and the shop-production rollback suite passed.
+- **Validation:** Full browser suite, build/typecheck, design lint, 113 JS tests and the shop-production rollback suite passed. Browser coverage checks exact RPC arguments, retry, cached results on error, empty success and both receiving modes. Pages run 46771684232 published commit 204ae41 and the public site served the corrected bundle. The authenticated Team 8 read passed in a read-only transaction. The browser connection blocked the signed-in page check.
 - **Design review:** Reviewed success and error screens in both themes with existing Glazed components and tokens.
-- **Follow-ups:** Verify and publish the frontend fix.
+- **Follow-ups:** None. The release required only frontend changes.
 
 ### 2026-12-01: Consolidate Team 8 into three shop locations (Codex)
 - **What:** Published shop production and merged all Team 8 kitchens into Provo, Orem and Salt Lake, including ingredients and location-linked history.
