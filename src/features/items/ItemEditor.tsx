@@ -146,7 +146,7 @@ function Editor({ item, onClose, onCreated, categories }: { item: Item | null; o
             <div className="gz-row">
               <Checkbox label="Sold to customers" checked={f.is_sellable} onChange={(e) => set('is_sellable', e.target.checked)} />
               <Checkbox label="Bought from suppliers" checked={f.is_purchasable} onChange={(e) => set('is_purchasable', e.target.checked)} />
-              <Checkbox label="Made in the kitchen" checked={f.is_manufactured} onChange={(e) => set('is_manufactured', e.target.checked)} />
+              <Checkbox label="Made in house" checked={f.is_manufactured} onChange={(e) => set('is_manufactured', e.target.checked)} />
               <Checkbox label="Active" checked={f.is_active} onChange={(e) => set('is_active', e.target.checked)} />
             </div>
             <datalist id="item-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>

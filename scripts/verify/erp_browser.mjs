@@ -638,6 +638,86 @@ try {
     );
     await context.close();
   }
+  // Team 8 shop production: every operation uses one of its three shops, in both themes.
+  for (const theme of ["light", "dark"]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await context.addInitScript(({ user, theme }) => {
+      localStorage.setItem("glazed-auth-v1", JSON.stringify({ access_token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ.test", refresh_token: "test", expires_at: Math.floor(Date.now()/1000)+3600, token_type: "bearer", user }));
+      localStorage.setItem("glazed.theme", theme);
+    }, { user, theme });
+    const page = await context.newPage();
+    const errors = []; const writes = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const locations = [shops[0], shops[1], {...shops[0], id: 4, code: "SLC", name: "Salt Lake"}];
+    const settings = { id: 1, produce_at_shops: true, business_name: "Glazed Team 8", default_tax_rate: .0725, ordering_cost_per_po: 45, holding_cost_rate_annual: .25, service_level_z: 1.65, usage_window_days: 90, review_period_days: 7, use_actual_lead_time: false, bake_buffer_pct: .08, day_old_markdown_pct: .5, score_w_ontime: .4, score_w_fill: .35, score_w_lead: .25, keep_threshold: 90, watch_threshold: 75, timezone: "America/Denver" };
+    await page.route("http://127.0.0.1:54321/**", async route => {
+      const req = route.request(); const url = new URL(req.url()); const name = url.pathname.split('/').pop();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
+      let result = [];
+      if (name === "user") result = user;
+      else if (name === "list_business_memberships") result = [{ business_id: "00000000-0000-4000-8000-000000000001", name: "Glazed Team 8", slug: "glazed", role: "owner", user_id: user.id, full_name: "Shop owner", home_location_id: 1 }];
+      else if (name === "profiles") result = { user_id: user.id, business_id: "00000000-0000-4000-8000-000000000001", role: "owner", full_name: "Shop owner", home_location_id: 1 };
+      else if (name === "locations") result = locations;
+      else if (name === "app_settings") result = req.headers().accept?.includes('vnd.pgrst.object') ? settings : [settings];
+      else if (name === "items") result = [...parents, component];
+      else if (name === "bom_lines") result = parents.map(p => ({id: p.id, parent_item_id:p.id, component_item_id:6, qty_per:2}));
+      else if (name === "item_costs") result = [{item_id:6,avg_cost:1}];
+      else if (name === "v_item_availability") result = locations.map(l => ({item_id:6, location_id:l.id, on_hand_fresh:l.id===2?0:100, on_hand:l.id===2?0:100, available:l.id===2?0:100}));
+      else if (name === "suppliers") result = [{id:1,name:"Supplier",is_active:true}];
+      else if (name === "create_production_order") { writes.push({name,body:req.postDataJSON()}); result=77; }
+      else if (name === "production_orders" && url.searchParams.has('id')) result={id:77,mo_number:'MO-00077',status:'planned',item_id:1,location_id:2,qty_planned:12,due_date:'2027-01-01',items:parents[0],locations:{name:'Orem',code:'ORM'}};
+      else if (name === "bake_plans") result={id:1,plan_no:'BP-00001',status:'draft',plan_date:url.searchParams.get('plan_date')?.replace('eq.','')};
+      else if (name === "bake_plan_lines") result=locations.map((l,i)=>({id:i+1,plan_id:1,item_id:1,location_id:l.id,forecast_qty:12,so_qty:0,planned_qty:l.id===2?24:12,override_qty:null,final_qty:l.id===2?24:12,items:parents[0]}));
+      else if (name === "replenish_suggestions") result=[{item_id:6,sku:'FLOUR',name:'Bread flour',uom:'lb',supplier_id:1,supplier_name:'Supplier',qty:4,unit_cost:1,line_total:4,source:'rop',urgency:'order_now',has_open_draft:false}];
+      else if (name === "auto_replenish_at_location") {writes.push({name,body:req.postDataJSON()});result=[];}
+      else if (name === "transfers") result=[{id:1,trf_no:'TRF-00001',from_location_id:1,to_location_id:1,status:'completed',is_location_merge:true,created_at:'2026-11-30T12:00:00Z'}];
+      return route.fulfill({ status:200,json:result,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"} });
+    });
+    await page.goto(appOrigin + '/production');
+    await page.getByRole('button',{name:'New production order',exact:true}).click();
+    const dialog=page.getByRole('dialog');
+    await dialog.getByLabel('Item to make',{exact:true}).selectOption('1');
+    await dialog.getByLabel('Quantity (dozen)',{exact:true}).fill('1');
+    await page.waitForFunction(()=>[...document.querySelectorAll('[role="dialog"] select')].some(s=>s.options.length===3));
+    assert.deepEqual(await dialog.getByLabel('Location',{exact:true}).locator('option').allTextContents(),['Provo','Orem','Salt Lake']);
+    await dialog.getByLabel('Location',{exact:true}).selectOption('2');
+    await dialog.getByRole('columnheader',{name:/On hand at Orem/i}).waitFor();
+    await dialog.getByText(/^Short /).waitFor();
+    await page.screenshot({path:`/private/tmp/glazed-shop-production-${theme}.png`,fullPage:true,animations:"disabled"});
+    await dialog.getByRole('button',{name:'Create order',exact:true}).click();
+    await page.waitForURL(appOrigin+'/production/77');
+    assert.equal(writes[0].body.p_location_id,2);assert.equal(writes[0].body.p_qty_planned,12);
+    await page.goto(appOrigin+'/forecast?tab=bake');
+    await page.getByRole('heading',{name:'Ingredient Check at Orem',exact:true}).waitFor();
+    for(const city of ['Provo','Orem','Salt Lake']) assert.equal(await page.getByRole('heading',{name:`Ingredient Check at ${city}`,exact:true}).count(),1);
+    const orem=page.locator('section.gz-card').filter({has:page.getByRole('heading',{name:'Ingredient Check at Orem',exact:true})});
+    await orem.getByText(/^Short /).waitFor();
+    await page.screenshot({path:`/private/tmp/glazed-shop-bake-plan-${theme}.png`,fullPage:true,animations:"disabled"});
+    assert(!/kitchen/i.test(await page.locator('body').innerText()));
+    await page.goto(appOrigin+'/settings');
+    await page.getByRole('button',{name:'Edit Provo',exact:true}).click();
+    assert.equal(await page.getByRole('dialog').getByLabel('Type',{exact:true}).count(),0);
+    await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.getByRole('button',{name:'New location',exact:true}).click();
+    assert.equal(await page.getByRole('dialog').getByLabel('Type',{exact:true}).count(),0);
+    await page.screenshot({path:`/private/tmp/glazed-shop-locations-${theme}.png`,fullPage:true,animations:"disabled"});
+    await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.locator('.app-topbar').getByLabel('Location',{exact:true}).selectOption('2');
+    await page.goto(appOrigin+'/purchasing/review');
+    await page.getByText(/Orders go to Orem/).waitFor();
+    await page.goto(appOrigin+'/purchasing/replenish');
+    await page.getByText(/purchase orders receive at Orem/).waitFor();
+    await page.getByRole('button',{name:'Create draft POs',exact:true}).click();
+    await page.getByRole('heading',{name:'Nothing to order',exact:true}).waitFor();
+    assert.equal(writes.at(-1).name,'auto_replenish_at_location');assert.equal(writes.at(-1).body.p_location_id,2);
+    await page.goto(appOrigin+'/inventory/transfers');
+    await page.getByText(/Historical internal move/).waitFor();
+    assert(!/kitchen/i.test(await page.locator('body').innerText()));
+    assert.deepEqual(errors,[]);
+    console.log(`${theme}: three-shop production, per-shop ingredient checks, new shops, receiving and historical moves passed`);
+    await context.close();
+  }
+
   // A genuinely empty business can create its first shop without reopening owner setup.
   for (const role of ["owner", "admin", "manager"]) {
     for (const theme of ["light", "dark"]) {

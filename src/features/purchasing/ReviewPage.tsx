@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +10,6 @@ import { ErrorAlert, ItemCell, plural } from '@/features/items/ui';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { rpc, views } from '@/lib/rpc';
-import { supabase } from '@/lib/supabase';
 import type { PeriodicReviewRow } from '@/types/domain';
 import { useDraftItems } from './api';
 
@@ -20,6 +20,7 @@ export default function PeriodicReviewPage() {
   const reviewQ = useQuery({ queryKey: queryKeys.purchasing.scope('periodic-review'), queryFn: () => views.periodicReview() });
   const draftsQ = useDraftItems();
   const settingsQ = useAppSettings();
+  const production = useProductionLocations();
   const [picked, setPicked] = useState<Set<number> | null>(null);
   const [made, setMade] = useState<Made[] | null>(null);
 
@@ -45,7 +46,7 @@ export default function PeriodicReviewPage() {
       const out: Made[] = [];
       for (const [supplierId, list] of bySupplier) {
         const poId = await rpc.createPurchaseOrder({
-          supplier: supplierId, ship_to: await kitchenId(), source: 'manual', notes: 'Created from periodic review',
+          supplier: supplierId, ship_to: production.defaultLocation!.id, source: 'manual', notes: 'Created from periodic review',
           lines: list.map((r) => ({ item_id: r.item_id, qty: toNumber(r.order_qty) })),
         });
         out.push({ poId, supplier: list[0]!.supplier_name ?? 'Supplier', lines: list.length, total: list.reduce((s, r) => s + toNumber(r.order_qty) * toNumber(r.unit_cost), 0) });
@@ -82,7 +83,7 @@ export default function PeriodicReviewPage() {
         title="Periodic review"
         breadcrumb={[{ label: 'Buy' }, { label: 'Purchasing', to: '/purchasing' }, { label: 'Periodic review' }]}
         subtitle={`Every ${R} days, order enough to bring each item back up to its target level.`}
-        actions={<Button variant="primary" icon="bag" onClick={() => create.mutate(undefined)} disabled={create.isPending || chosen.length === 0}>{create.isPending ? 'Creating' : `Create POs for ${plural(chosen.length, 'item')}`}</Button>}
+        actions={<Button variant="primary" icon="bag" onClick={() => create.mutate(undefined)} disabled={create.isPending || chosen.length === 0 || production.loading || !production.defaultLocation}>{create.isPending ? 'Creating' : `Create POs for ${plural(chosen.length, 'item')}`}</Button>}
       />
       {(reviewQ.error || draftsQ.error) && <ErrorAlert error={reviewQ.error ?? draftsQ.error} onRetry={() => void reviewQ.refetch()} />}
 
@@ -110,17 +111,8 @@ export default function PeriodicReviewPage() {
         empty={<EmptyState icon="checkCircle" title="No items to review" description="Purchased items with a supplier show up here." />}
       />
       <span className="gz-muted text-body-sm">
-        Orders go to the Central Kitchen. <Button variant="ghost" size="sm" onClick={() => navigate('/purchasing')}>Back to purchasing</Button>
+        Orders go to {production.defaultLocation?.name ?? 'the selected receiving location'}. <Button variant="ghost" size="sm" onClick={() => navigate('/purchasing')}>Back to purchasing</Button>
       </span>
     </div>
   );
-}
-
-let cachedKitchen: number | null = null;
-async function kitchenId(): Promise<number> {
-  if (cachedKitchen) return cachedKitchen;
-  const { data, error } = await supabase.from('locations').select('id').eq('kind', 'kitchen').order('id').limit(1);
-  if (error || !data?.[0]) throw new Error('No kitchen location was found. Add one in Settings, then try again.');
-  cachedKitchen = (data[0] as { id: number }).id;
-  return cachedKitchen;
 }

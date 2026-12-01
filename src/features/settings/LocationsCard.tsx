@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '@/components/Alert';
@@ -19,13 +20,14 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 export function LocationsCard({ defaultTaxRate }: { defaultTaxRate: number }) {
   const { profile } = useAuth();
   const locations = useLocations();
+  const { atShops } = useProductionLocations();
   const [editing, setEditing] = useState<Location | 'new' | null>(null);
   if (isDemo || (profile?.role !== 'owner' && profile?.role !== 'admin')) return null;
   return <>
-    <Card title="Locations" subtitle="Create real shops and kitchens, then assign staff in People. Deactivating a location keeps its history." actions={<Button onClick={() => setEditing('new')}>New location</Button>}>
+    <Card title="Locations" subtitle={atShops ? 'Each shop produces donuts and holds its own ingredients. Add more shops when needed; deactivating a shop keeps its history.' : 'Create real shops and kitchens, then assign staff in People. Deactivating a location keeps its history.'} actions={<Button onClick={() => setEditing('new')}>New location</Button>}>
       {locations.isError && <Alert tone="danger" title="Could not load locations">{rpcErrorMessage(locations.error)}</Alert>}
       <DataTable rows={locations.data ?? []} rowKey="id" loading={locations.isLoading} empty="No locations yet. Choose New location to add your first shop." columns={[
-        { key: 'name', header: 'Location' }, { key: 'code', header: 'Code', mono: true }, { key: 'kind', header: 'Type' },
+        { key: 'name', header: 'Location' }, { key: 'code', header: 'Code', mono: true }, ...(atShops ? [] : [{ key: 'kind', header: 'Type' }]),
         { key: 'status', header: 'Status', render: (l) => l.is_active === false ? 'Inactive' : 'Active' },
         { key: 'edit', header: 'Actions', render: (l) => <Button size="sm" onClick={() => setEditing(l)} aria-label={`Edit ${l.name}`}>Edit</Button> },
       ]} />
@@ -36,6 +38,7 @@ export function LocationsCard({ defaultTaxRate }: { defaultTaxRate: number }) {
 
 function LocationForm({ location, defaultTaxRate, onClose }: { location: Location | null; defaultTaxRate: number; onClose: () => void }) {
   const qc = useQueryClient();
+  const { atShops } = useProductionLocations();
   const [f, setF] = useState({
     code: location?.code ?? '', name: location?.name ?? '', kind: location?.kind ?? 'shop', address: location?.address ?? '',
     tax: String(Math.round((location?.tax_rate ?? defaultTaxRate) * 10000) / 100),
@@ -46,7 +49,7 @@ function LocationForm({ location, defaultTaxRate, onClose }: { location: Locatio
   const save = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc('save_business_location', { p_id: location?.id ?? null, p_location: {
-        code: f.code.trim(), name: f.name.trim(), kind: f.kind, address: f.address.trim() || null,
+        code: f.code.trim(), name: f.name.trim(), kind: atShops ? 'shop' : f.kind, address: f.address.trim() || null,
         tax_rate: Math.round(Number(f.tax) * 10000) / 1000000, open_time: f.open_time || null, close_time: f.close_time || null,
         closed_weekdays: f.closed_weekdays, is_active: f.is_active,
       } });
@@ -70,7 +73,7 @@ function LocationForm({ location, defaultTaxRate, onClose }: { location: Locatio
       <div className="gz-form-grid">
         <TextField label="Code" value={f.code} maxLength={40} onChange={text('code')} error={errors.code} required />
         <TextField label="Name" value={f.name} maxLength={120} onChange={text('name')} error={errors.name} required />
-        <Select label="Type" value={f.kind} options={[{ value: 'shop', label: 'Shop' }, { value: 'kitchen', label: 'Kitchen' }]} onChange={(e) => setF((old) => ({ ...old, kind: e.target.value as 'shop' | 'kitchen' }))} />
+        {!atShops && <Select label="Type" value={f.kind} options={[{ value: 'shop', label: 'Shop' }, { value: 'kitchen', label: 'Kitchen' }]} onChange={(e) => setF((old) => ({ ...old, kind: e.target.value as 'shop' | 'kitchen' }))} />}
         <TextField label="Address" required value={f.address} maxLength={500} onChange={text('address')} error={errors.address} />
         <TextField label="Tax rate" type="number" min="0" max="30" step="0.01" suffix="%" value={f.tax} onChange={text('tax')} error={errors.tax} />
         <TextField label="Opening time" type="time" value={f.open_time} onChange={text('open_time')} error={errors.hours} hint="America/Denver local time" />

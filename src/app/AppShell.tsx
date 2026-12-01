@@ -67,7 +67,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
         <Topbar onMenu={() => setDrawer(true)} status={status} users={users} />
         <main id="main" className="app-content" tabIndex={-1}>
           {!locationsLoading && locationId === null && <Alert tone="info" title="Add a location to start trading" action={(profile?.role === 'owner' || profile?.role === 'admin') && pathname !== '/settings' ? <Button onClick={() => navigate('/settings')}>Open settings</Button> : undefined}>
-            {profile?.role === 'owner' || profile?.role === 'admin' ? 'Create your real shops and kitchens in Settings, then add suppliers, items and opening stock.' : 'Ask an owner or admin to create an active location and assign your shop in People.'}
+            {profile?.role === 'owner' || profile?.role === 'admin' ? 'Create your locations in Settings, then add suppliers, items and opening stock.' : 'Ask an owner or admin to create an active location and assign your shop in People.'}
           </Alert>}
           {children}
         </main>

@@ -142,7 +142,7 @@ function OrderHeader({ mo, mayAct }: { mo: ProductionOrderRow; mayAct: boolean }
       <PageHeader
         title={mo.mo_number}
         breadcrumb={[{ label: 'Make' }, { label: 'Production', to: '/production' }, { label: mo.mo_number }]}
-        subtitle={<>{mo.items?.name ?? 'Item'} at {mo.locations?.name ?? 'location'}, due {formatDate(mo.due_date)}</>}
+        subtitle={<>{mo.items?.name ?? 'Item'} at {mo.locations?.name ?? 'production location'}, due {formatDate(mo.due_date)}</>}
         actions={
           <>
             <StatusBadge status={mo.status} />

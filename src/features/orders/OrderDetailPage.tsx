@@ -206,7 +206,7 @@ export default function OrderDetailPage() {
         <div className="gz-stack">
           {shortLines.length > 0 && (
             <Alert tone="warning" title={`${shortLines.length === 1 ? 'One item is' : `${shortLines.length} items are`} short right now`}>
-              {shortLines.map((l) => l.items?.name).join(', ')}. You can still fulfill once the stock arrives, or move stock in from the kitchen first.
+              {shortLines.map((l) => l.items?.name).join(', ')}. You can still fulfill once the stock arrives, or transfer stock from another location first.
             </Alert>
           )}
           <Card title="Items" padded={false}>

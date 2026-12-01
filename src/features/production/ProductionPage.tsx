@@ -5,7 +5,7 @@ import {
   Alert, Button, DataTable, Dialog, DocNo, EmptyState, PageHeader, Pagination, QtyCell, Select, StatusBadge, Tabs, TextField,
   Toolbar, useToast, type DataTableColumn,
 } from '@/components';
-import { useLocations } from '@/hooks/useLocations';
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useRole } from '@/hooks/useRole';
 import { addDays, businessDate, formatDate, formatItemQty, formatNumber, formatUnitCost } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
@@ -125,8 +125,7 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const qc = useQueryClient();
   const toast = useToast();
   const refs = useMakeRefs();
-  const { data: locations = [] } = useLocations();
-  const kitchens = locations.filter((l) => l.is_active);
+  const { productionLocations, defaultLocation, loading: locationsLoading } = useProductionLocations();
   const makeable = refs.items.filter((i) => i.is_manufactured && i.is_active);
 
   const [itemId, setItemId] = useState('');
@@ -137,8 +136,8 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const item = makeable.find((i) => String(i.id) === itemId) ?? null;
   const dozens = !item || (item.uom === 'each' && item.item_type === 'finished');
   const unitQty = Number(qty) * (dozens ? 12 : 1);
-  const effectiveLocation = Number(locationId || kitchens[0]?.id || 0) || null;
-  const locationName = kitchens.find((k) => k.id === effectiveLocation)?.name;
+  const effectiveLocation = Number(locationId || defaultLocation?.id || 0) || null;
+  const locationName = productionLocations.find((k) => k.id === effectiveLocation)?.name;
   const reqs = refs.requirementsFor(item?.id ?? null, Number.isFinite(unitQty) ? unitQty : 0, effectiveLocation);
   const hasRecipe = !item || refs.bom.some((b) => b.parent_item_id === item.id);
 
@@ -155,7 +154,7 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
   });
 
   const qtyError = !(Number(qty) > 0) ? 'Enter a quantity above 0.' : undefined;
-  const canSave = Boolean(item) && !qtyError && Boolean(due) && hasRecipe && Boolean(effectiveLocation);
+  const canSave = Boolean(item) && !qtyError && Boolean(due) && hasRecipe && productionLocations.some((location) => location.id === effectiveLocation) && !locationsLoading;
 
   return (
     <Dialog
@@ -195,7 +194,7 @@ function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void 
             label="Location"
             value={String(effectiveLocation ?? '')}
             onChange={(e) => setLocationId(e.target.value)}
-            options={kitchens.map((k) => ({ value: String(k.id), label: k.name }))}
+            options={productionLocations.map((k) => ({ value: String(k.id), label: k.name }))}
           />
           <TextField label="Due date" type="date" min={businessDate()} value={due} onChange={(e) => setDue(e.target.value)} />
         </div>

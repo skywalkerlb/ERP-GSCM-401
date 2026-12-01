@@ -103,6 +103,7 @@ export interface Promotion {
   discount_pct: number; expected_lift: number;
 }
 export interface AppSettings {
+  produce_at_shops?: boolean;
   id: 1; ordering_cost_per_po: number; holding_cost_rate_annual: number; service_level_z: number; usage_window_days: number;
   review_period_days: number; use_actual_lead_time: boolean; bake_buffer_pct: number; day_old_markdown_pct: number;
   score_w_ontime: number; score_w_fill: number; score_w_lead: number; keep_threshold: number; watch_threshold: number;
@@ -151,6 +152,7 @@ export interface SalesOrder {
 }
 export interface SoLine { id: number; so_id: number; item_id: number; qty: number; unit_price: number; qty_fulfilled: number }
 export interface Transfer {
+  is_location_merge?: boolean;
   id: number; trf_no: string; from_location_id: number; to_location_id: number; status: TransferStatus;
   bake_plan_id: number | null; completed_at: string | null; created_at: string;
 }
@@ -402,7 +404,7 @@ export interface ReceivePurchaseOrderParams extends WithAt {
 export interface ReceivePurchaseOrderResult { receipt_id: number; receipt_no: string; amount: number; bill_id: number | null; po_status: PoStatus }
 export interface RecordApPaymentParams extends WithAt { bill_id: number; amount: number; paid_on?: string | null; method?: string }
 export interface RecordExpenseParams extends WithAt { date: string; account: string; amount: number; memo?: string | null; location_id?: number | null }
-export interface AutoReplenishParams extends WithAt { use_rop?: boolean; use_mrp?: boolean; horizon_days?: number }
+export interface AutoReplenishParams extends WithAt { use_rop?: boolean; use_mrp?: boolean; horizon_days?: number; location_id?: number }
 export interface AutoReplenishPo {
   po_id: number; po_number: string; supplier_id: number; supplier: string; total: number;
   lines: Array<{ item_id: number; sku: string; name: string; qty: number; unit_cost: number; line_total: number; source: 'rop' | 'mrp' | 'rop+mrp' }>;

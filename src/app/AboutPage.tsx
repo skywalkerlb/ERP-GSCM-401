@@ -1,3 +1,4 @@
+import { useLocations } from '@/hooks/useLocations';
 import { isDemo } from '@/lib/supabase';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -35,13 +36,14 @@ const LIBRARIES: Array<{ name: string; use: string }> = [
 ];
 
 function AboutContent() {
+  const { data: locations } = useLocations();
   return (
     <div className="gz-stack gz-stack--lg">
       <PageHeader title="How this system was built" breadcrumb={[{ label: 'Setup' }, { label: 'About this system' }]} subtitle="Glazed is a donut shop ERP built for GSCM 401 with AI coding tools, a hosted Postgres database and its own design system." />
 
       <div className="gz-grid-stats">
         <StatCard label="AI tools configured" value="5" caption="One shared rulebook" icon="sparkles" tint="pink" />
-        <StatCard label="Locations" value="4" caption="Three shops and a central kitchen" icon="store" tint="cocoa" />
+        <StatCard label="Locations" value={String(locations?.filter((l) => l.is_active !== false).length ?? (isDemo ? 4 : 0))} caption="Configured locations" icon="store" tint="cocoa" />
         <StatCard label="Items in the catalog" value="35" caption="Ingredients, packaging and donuts" icon="package" tint="mint" />
         <StatCard label="Months of history" value="7" caption="Simulated, then replayed" icon="calendar" tint="lilac" />
       </div>

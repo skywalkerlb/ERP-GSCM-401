@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ export default function ReplenishPage() {
   const navigate = useNavigate();
   const itemsQ = useItems();
   const settingsQ = useAppSettings();
+  const production = useProductionLocations();
   const [useRop, setUseRop] = useState(true);
   const [useMrp, setUseMrp] = useState(true);
   const [horizon, setHorizon] = useState('7');
@@ -26,7 +28,7 @@ export default function ReplenishPage() {
 
   const sugQ = useQuery({
     queryKey: queryKeys.purchasing.scope('replenish', { useRop, useMrp, horizon }),
-    queryFn: () => reports.replenishSuggestions({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon) }),
+    queryFn: () => reports.replenishSuggestions({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon), ...(production.atShops ? { location_id: production.defaultLocation?.id } : {}) }),
   });
   const analysisQ = useQuery({ queryKey: queryKeys.purchasing.scope('reorder-analysis'), queryFn: () => views.reorderAnalysis() });
 
@@ -39,7 +41,7 @@ export default function ReplenishPage() {
   const lateCount = orderable.filter((r) => r.urgency === 'late').length;
 
   const run = useAction(
-    () => rpc.autoReplenish({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon) }),
+    () => rpc.autoReplenish({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon), ...(production.atShops ? { location_id: production.defaultLocation?.id } : {}) }),
     {
       invalidate: STOCK_DOMAINS, errorTitle: 'Could not create the draft orders',
       success: (r) => (r.length ? `${plural(r.length, 'draft purchase order')} created.` : 'Nothing needed ordering right now.'),
@@ -85,11 +87,12 @@ export default function ReplenishPage() {
         breadcrumb={[{ label: 'Buy' }, { label: 'Purchasing', to: '/purchasing' }, { label: 'Auto-replenish' }]}
         subtitle="What to order now, why, and how much. One click turns it into draft purchase orders grouped by supplier."
         actions={
-          <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || orderable.length === 0}>
+          <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || orderable.length === 0 || production.loading || !production.defaultLocation}>
             {run.isPending ? 'Creating' : 'Create draft POs'}
           </Button>
         }
       />
+      {production.atShops && <p className="gz-muted">Company-wide suggestions; purchase orders receive at {production.defaultLocation?.name ?? 'the selected shop'}. Change the shop in the location menu.</p>}
       {(sugQ.error || analysisQ.error) && <ErrorAlert error={sugQ.error ?? analysisQ.error} onRetry={() => { void sugQ.refetch(); void analysisQ.refetch(); }} />}
 
       {created && (

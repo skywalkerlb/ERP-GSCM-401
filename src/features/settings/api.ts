@@ -16,7 +16,7 @@ export function useAppSettings() {
 }
 
 /** The editable columns of app_settings (fractions stay fractions here; the form shows percentages). */
-export type SettingsPatch = Partial<Omit<AppSettings, 'id' | 'timezone' | 'updated_at'>>;
+export type SettingsPatch = Partial<Omit<AppSettings, 'id' | 'timezone' | 'updated_at' | 'produce_at_shops'>>;
 
 export interface PlanningSnapshot {
   reorder: ReorderAnalysisRow[];

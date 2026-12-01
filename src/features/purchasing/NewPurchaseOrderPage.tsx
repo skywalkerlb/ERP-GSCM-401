@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +21,7 @@ export default function NewPurchaseOrderPage() {
   const itemsQ = useItems();
   const suppliedQ = useItemSuppliers();
   const locationsQ = useLocations();
+  const production = useProductionLocations();
 
   const [supplierId, setSupplierId] = useState(params.get('supplier') ?? '');
   const [shipTo, setShipTo] = useState('');
@@ -33,8 +35,8 @@ export default function NewPurchaseOrderPage() {
   const itemMap = useMemo(() => indexBy(itemsQ.data, (i) => i.id), [itemsQ.data]);
 
   useEffect(() => {
-    if (!shipTo && locationsQ.data) setShipTo(String(locationsQ.data.find((l) => l.kind === 'kitchen')?.id ?? locationsQ.data[0]?.id ?? ''));
-  }, [shipTo, locationsQ.data]);
+    if (!shipTo && !production.loading) setShipTo(String(production.defaultLocation?.id ?? locationsQ.data?.find((l) => l.is_active !== false)?.id ?? ''));
+  }, [shipTo, locationsQ.data, production.loading, production.defaultLocation?.id]);
 
   const supplied = useMemo(() => (suppliedQ.data ?? []).filter((s) => String(s.supplier_id) === supplierId), [suppliedQ.data, supplierId]);
   const pickable = useMemo(

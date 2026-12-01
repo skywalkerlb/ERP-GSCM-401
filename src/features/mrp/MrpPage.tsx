@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -35,10 +36,11 @@ export default function MrpPage() {
   const costsQ = useItemCosts();
   const suppliedQ = useItemSuppliers();
   const locationsQ = useLocations();
+  const production = useProductionLocations();
 
   const itemMap = useMemo(() => indexBy(itemsQ.data, (i) => i.id), [itemsQ.data]);
   const costOf = useMemo(() => costLookup(costsQ.data, suppliedQ.data, itemsQ.data), [costsQ.data, suppliedQ.data, itemsQ.data]);
-  const kitchen = locationsQ.data?.find((l) => l.kind === 'kitchen') ?? locationsQ.data?.[0];
+  const destination = production.defaultLocation;
   const recipeParents = (itemsQ.data ?? []).filter((i) => i.is_active && bomQ.data?.some((b) => b.parent_item_id === i.id));
   const queries = [mrpQ, baseQ, ordersQ, productionQ, bomQ, itemsQ, costsQ, suppliedQ, locationsQ];
   const error = queries.find((q) => q.error)?.error;
@@ -76,7 +78,7 @@ export default function MrpPage() {
   const shown = plans.filter((p) => (!onlyOrders || p.planned > 0) && (!search.trim() || `${p.name} ${p.sku}`.toLowerCase().includes(search.trim().toLowerCase())));
 
   const createAll = useAction(
-    () => rpc.autoReplenish({ use_rop: false, use_mrp: true, horizon_days: Number(horizon) }),
+    () => rpc.autoReplenish({ use_rop: false, use_mrp: true, horizon_days: Number(horizon), ...(production.atShops ? { location_id: destination?.id } : {}) }),
     {
       invalidate: STOCK_DOMAINS, errorTitle: 'Could not create the purchase orders',
       success: (r) => (r.length ? `${plural(r.length, 'draft purchase order')} created from the plan.` : 'No planned orders are due to be placed in that window.'),
@@ -84,7 +86,7 @@ export default function MrpPage() {
     },
   );
   const createOne = useAction(
-    (r: MrpRow) => rpc.createPurchaseOrder({ supplier: r.supplier_id!, ship_to: kitchen!.id, source: 'manual', notes: `Material plan, week ${r.week_no}`, lines: [{ item_id: r.item_id, qty: toNumber(r.planned_order_qty) }] }),
+    (r: MrpRow) => rpc.createPurchaseOrder({ supplier: r.supplier_id!, ship_to: destination!.id, source: 'manual', notes: `Material plan, week ${r.week_no}`, lines: [{ item_id: r.item_id, qty: toNumber(r.planned_order_qty) }] }),
     { invalidate: STOCK_DOMAINS, errorTitle: 'Could not create the purchase order', success: 'Draft purchase order created.', onSuccess: (id) => navigate(`/purchasing/${id}`) },
   );
 
@@ -100,7 +102,7 @@ export default function MrpPage() {
     { key: 'cost', header: 'Est. cost', align: 'right', render: (r) => <MoneyCell value={toNumber(r.planned_order_qty) * costOf(r.item_id)} /> },
     {
       key: 'po', header: '', align: 'right',
-      render: (r) => <Button size="sm" disabled={forecast || !!error || loading || !r.supplier_id || !kitchen || createOne.isPending || createAll.isPending} onClick={() => createOne.mutate(r)}>Create PO</Button>,
+      render: (r) => <Button size="sm" disabled={forecast || !!error || loading || !r.supplier_id || !destination || production.loading || createOne.isPending || createAll.isPending} onClick={() => createOne.mutate(r)}>Create PO</Button>,
     },
   ];
 
@@ -114,11 +116,12 @@ export default function MrpPage() {
         breadcrumb={[{ label: 'Buy' }, { label: 'Material planning' }]}
         subtitle="What confirmed orders will need over the next four weeks, what is on order, and when to order the rest."
         actions={
-          <Button variant="primary" icon="sparkles" onClick={() => createAll.mutate(undefined)} disabled={forecast || !!error || loading || createAll.isPending || createOne.isPending || planned.length === 0}>
+          <Button variant="primary" icon="sparkles" onClick={() => createAll.mutate(undefined)} disabled={forecast || !!error || loading || createAll.isPending || createOne.isPending || planned.length === 0 || production.loading || !destination}>
             {createAll.isPending ? 'Creating' : 'Create POs for planned orders'}
           </Button>
         }
       />
+      {production.atShops && <p className="gz-muted">Company-wide requirements; purchase orders receive at {destination?.name ?? 'the selected shop'}. Change the shop in the location menu.</p>}
       {error && <ErrorAlert error={error} onRetry={retry} />}
 
       {made && (

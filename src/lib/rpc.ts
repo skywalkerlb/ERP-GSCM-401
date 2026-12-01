@@ -105,7 +105,7 @@ export const rpc = {
   closePurchaseOrder: (p: { po_id: number }) => call<void>('close_purchase_order', p),
   recordApPayment: (p: RecordApPaymentParams) => call<number>('record_ap_payment', p),
   recordExpense: (p: RecordExpenseParams) => call<number>('record_expense', p),
-  autoReplenish: (p: AutoReplenishParams = {}) => call<AutoReplenishPo[]>('auto_replenish', p),
+  autoReplenish: (p: AutoReplenishParams = {}) => call<AutoReplenishPo[]>(p.location_id === undefined ? 'auto_replenish' : 'auto_replenish_at_location', p),
   applyComputedReorderPoints: (p: { item_ids?: number[] | null } = {}) => call<number>('apply_computed_reorder_points', p),
 
   // production

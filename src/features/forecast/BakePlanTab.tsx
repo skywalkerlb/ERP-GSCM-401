@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,7 +23,7 @@ export function BakePlanTab() {
   const { role } = useRole();
   const refs = useMakeRefs();
   const { data: locations = [] } = useLocations();
-  const kitchen = locations.find((l) => l.kind === 'kitchen') ?? null;
+  const { atShops, defaultLocation } = useProductionLocations();
   const shopName = (id: number) => locations.find((l) => l.id === id)?.name ?? `Location ${id}`;
 
   const today = businessDate();
@@ -100,7 +101,13 @@ export function BakePlanTab() {
   // Component needs, from the final quantity of every line.
   const byItem = new Map<number, number>();
   for (const l of lines) byItem.set(l.item_id, (byItem.get(l.item_id) ?? 0) + Number(l.final_qty));
-  const reqs = refs.requirementsForMany([...byItem.entries()].map(([item_id, qty]) => ({ item_id, qty })), kitchen?.id ?? null);
+  const reqs = refs.requirementsForMany([...byItem.entries()].map(([item_id, qty]) => ({ item_id, qty })), defaultLocation?.id ?? null);
+
+  const checks = atShops ? [...new Set(lines.map((l) => l.location_id))].map((id) => {
+    const quantities = new Map<number, number>();
+    for (const line of lines.filter((l) => l.location_id === id)) quantities.set(line.item_id, (quantities.get(line.item_id) ?? 0) + Number(line.final_qty));
+    return { id, name: shopName(id), rows: refs.requirementsForMany([...quantities].map(([item_id, qty]) => ({ item_id, qty })), id) };
+  }) : [{ id: defaultLocation?.id ?? 0, name: defaultLocation?.name ?? 'the production location', rows: reqs }];
 
   const totalForecast = lines.reduce((s, l) => s + Number(l.forecast_qty), 0);
   const totalOrders = lines.reduce((s, l) => s + Number(l.so_qty), 0);
@@ -157,7 +164,7 @@ export function BakePlanTab() {
           </>
         )}
         {plan && canCall(role, 'start_bake_day') && (
-          <Button icon="flame" onClick={() => setDayDialog(true)}>Start bake day (demo)</Button>
+          <Button icon="flame" onClick={() => setDayDialog(true)}>{atShops ? 'Start Bake Day' : 'Start bake day (demo)'}</Button>
         )}
         {draft && canCall(role, 'release_bake_plan') && (
           <Button variant="primary" icon="checkCircle" disabled={release.isPending || lines.length === 0} onClick={() => release.mutate()}>
@@ -172,7 +179,7 @@ export function BakePlanTab() {
         <EmptyState
           icon="clipboard"
           title={`No bake plan for ${formatDate(date)} yet`}
-          description="Build one from the forecast and the confirmed orders for that day. You can adjust it before it goes to the kitchen."
+          description="Build one from the forecast and the confirmed orders for that day. You can adjust it before production starts."
           action={
             canCall(role, 'build_bake_plan') ? (
               <Button variant="primary" icon="plus" size="lg" disabled={build.isPending || Boolean(bufferError)} onClick={() => build.mutate()}>
@@ -194,16 +201,16 @@ export function BakePlanTab() {
 
           {dayResult && (
             <Alert tone="success" title="Bake day finished">
-              {dayResult.orders_completed} production orders completed and {dayResult.transfers_completed} transfers sent to the shops.
+              {dayResult.orders_completed} production orders completed{atShops ? ' at their shops.' : ` and ${dayResult.transfers_completed} transfers sent to the shops.`}
             </Alert>
           )}
           {justReleased && (
             <Alert tone="success" title={`${plan.plan_no} released`}>
-              Created {released.mo_ids.length} production orders and {released.transfer_ids.length} planned transfers. Links are below.
+              Created {released.mo_ids.length} production orders{atShops ? ' at their shops.' : ` and ${released.transfer_ids.length} planned transfers.`} Links are below.
             </Alert>
           )}
 
-          {reqs.some((r) => r.short) && draft && (
+          {checks.some((check) => check.rows.some((r) => r.short)) && draft && (
             <Alert tone="warning" title="Some ingredients are short for this plan">
               Bakers can still release the plan, but production will not start until the short components are received. Check Material planning for what to order.
             </Alert>
@@ -222,9 +229,9 @@ export function BakePlanTab() {
             />
           </Card>
 
-          <Card title="Ingredient check at the kitchen" subtitle={`Components for ${formatNumber(totalFinal / 12)} dozen, from each item's recipe, against stock at ${kitchen?.name ?? 'the kitchen'}.`}>
-            <RequirementsTable rows={reqs} where={kitchen?.name} emptyText="No recipes found for the items on this plan." />
-          </Card>
+          {checks.map((check) => <Card key={check.id} title={`Ingredient Check at ${check.name}`} subtitle="Recipe components checked against stock at this production location.">
+            <RequirementsTable rows={check.rows} where={check.name} emptyText="No recipes found for the items on this plan." />
+          </Card>)}
 
           {plan.status === 'released' && (
             <Card title="Created from this plan" subtitle={plan.released_at ? `Released ${formatDate(plan.released_at)}.` : undefined}>
@@ -286,7 +293,7 @@ export function BakePlanTab() {
         <div className="gz-stack gz-stack--sm">
           <p>
             This releases {plan?.plan_no ?? 'the plan'} if it is still a draft, starts and completes every planned production order at the yield below
-            (the rest is scrapped as misshapen), then sends what the kitchen actually made to the shops.
+            (the rest is scrapped as misshapen), then makes the finished stock available at its producing locations.
           </p>
           <TextField label="Yield (%)" type="number" min={1} max={100} step={1} value={yieldText} onChange={(e) => setYieldText(e.target.value)} hint="Good units as a share of units started." />
           {plan?.status === 'draft' && <Badge tone="info">Will release the plan first</Badge>}

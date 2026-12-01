@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -20,6 +21,7 @@ export default function ReceivePage() {
   const itemsQ = useItems();
   const suppliersQ = useSuppliers();
   const locationsQ = useLocations();
+  const production = useProductionLocations();
 
   const [poId, setPoId] = useState<string>(params.get('po') ?? '');
   const [qty, setQty] = useState<Record<number, string>>({});
@@ -35,15 +37,14 @@ export default function ReceivePage() {
   const po = openPos.find((p) => String(p.id) === poId);
   const locations = locationsQ.data ?? [];
 
-  // Default the receiving location to the PO's ship-to, else the Central Kitchen.
+  // Honor the PO destination; otherwise use the selected production location.
   const lastPo = useRef('');
   useEffect(() => {
     const key = String(po?.id ?? 'none');
-    if (!locations.length || lastPo.current === key) return;
+    if (!locations.length || production.loading || lastPo.current === key) return;
     lastPo.current = key;
-    const kitchen = locations.find((l) => l.kind === 'kitchen');
-    setLocationId(String(po?.ship_to_location_id ?? kitchen?.id ?? locations[0]?.id ?? ''));
-  }, [po, locations]);
+    setLocationId(String(po?.ship_to_location_id ?? production.defaultLocation?.id ?? locations[0]?.id ?? ''));
+  }, [po, locations, production.loading, production.defaultLocation?.id]);
 
   function choosePo(id: string) {
     setPoId(id);

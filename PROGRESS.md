@@ -4,6 +4,8 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-01:** Team 8 shop-production migration applied to real production (40 migrations). App changes are verified locally; publishing and atomic kitchen-to-shop consolidation remain in flight. Scoped backup and merge rehearsal preserve all history and 30 donuts per flavor at each shop. Other businesses/demo unchanged.
+
 **As of 2026-11-30.** The full pending release is integrated: production/MRP, managed discounts, email/username signup and navigation wording. Both real and demo Supabase projects now have all 39 migrations. All source changes are pushed to main and live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Pages run 46571981494 successfully published source/release commit 0d97b08; the release branch retains source commit 9f24eb7 as a safety copy.
 - Build, design lint, 113 JS tests, 13 TS tests and the full both-theme/mobile browser suite pass.
 - Hosted production/MRP/BOM/discount/access/customer/tenant-isolation rollback suites pass; post-deployment accounting/security checks pass (84 demo, 79 real; real has no seeded stock in the default business). Actual authenticated discount checkout verifies stock, COGS, balanced GL and atomic stale-rate rejection.
@@ -11,16 +13,51 @@
 - Existing import completed without interruption. Verified private real/demo backups, including real-final.dump after the import, remain in ignored .env.tenancy-backups/20261130-full-release/. Registration remains enabled only on real; SMTP for staff invitations remains deferred.
 
 ## In-flight Work
-- None for this release. All pending application changes and required Supabase updates are deployed and verified.
+- Team 8 shop consolidation: latest-release integration, rehearsal and publication underway.
 
 ## Next Steps
-1. Retain private backups, release branch and safety stash.
+1. Verify latest-compatible shop migration, scoped merger and UI; deploy and verify Team 8.
 2. Owners configure their business; configure SMTP before staff invitations. No release deployment work remains.
 
 ## Open Questions for the User
-- None for the completed release. The unrelated import finished without intervention. Project due date remains unspecified.
+- Scope confirmed: Team 8 only; merge history; allow additional shops. No consolidation questions remain. Project due date remains unspecified.
 
 ## Recent Changes
+### 2026-12-01: Consolidate Team 8 into three shop locations (Codex)
+- **What:** Implementing per-shop production and full kitchen-to-shop inventory/history merger for Team 8.
+- **Why:** User wants only Provo, Orem and Salt Lake throughout Team 8, with additional shops allowed if needed.
+- **How:** Compatible per-business setting, shop production/bake plans/receiving, scoped atomic location remap with accounting/stock preservation and local rehearsal.
+- **Files:** Backend migration/admin tooling, affected frontend workflows, contract, README and PROGRESS.
+- **Preferences learned:** Team 8 only; merge history; no separate kitchens; permit new shops; preserve other businesses/demo.
+- **Correction sweep:** Located kitchen assumptions in production, forecast, purchasing, MRP, stock, settings and copy; update them consistently for Team 8 while keeping legacy businesses compatible.
+- **Rework:** Automatic review rejected a cross-business/Auth backup; switched to Team 8-only rows and shared schema metadata, with no Auth records. Integrated newer released kit/report/discount features. Initial hosted migration rolled back on function-owner schema privilege; assign ownership with transaction-local grant restoration.
+- **Validation:** Scoped Team 8 backup completed (145,077 rows, no Auth records). Backend migration adds per-business shop mode, shop bake plans, receiving-location replenishment and existing hosted executor permissions. Frontend workflows now use the business production mode; Team 8 ingredient checks are per-shop and receiving defaults follow the selected shop. Local merger preservation assertions passed (costs, stock, journals, sales, 30 donuts per flavor retained); authenticated/legacy workflow SQL tests passed (shop BOM use, isolation, short-stock rollback, bake release/day, selected-shop replenishment, new shops and actor identity). Both-theme browser checks, 113 JS tests, typecheck, production build and design lint pass. Visual review completed; screenshot animations disabled to capture fully opened dialogs. Prior conflict marker text in archive indented for valid Git checks; no production location changes yet. Latest release integration preserves manufactured kits, reporting and discounts.
+- **Follow-ups:** Publish the verified frontend, run atomic Team 8 merge and verify live operations.
+
+### 2026-12-01: Add current Team 8 donut inventory (Codex)
+- **What:** Added 30 fresh donuts per flavor at each Team 8 shop: Provo 210, Orem 210, Salt Lake 210; 630 total through 21 completed batches and three transfers.
+- **Why:** User requested current finished inventory after the historical closing waste cleared donuts.
+- **How:** Scoped atomic SQL, rollback rehearsal by default, run marker, component consumption, per-shop delta checks, balanced journals and restored temporary permission inheritance.
+- **Files:** scripts/admin/team8-donut-stock.sql, team8-import.mjs, README and PROGRESS; private operation proofs.
+- **Preferences learned:** One-time current stock of 30 per flavor in Provo/Orem/Salt Lake; recorded in README §8.5.
+- **Correction sweep:** Historical verifier now checks the historical closing ledger instead of requiring current finished balances to remain zero; historical closing records stay intact.
+- **Rework:** Reuse the previously verified temporary Auth-access workaround, revoked before commit.
+- **Validation:** Preflight zero balances; full rollback rehearsal and atomic live commit passed. Independent post-commit check confirms all 21 shop/flavor balances at 30, zero ledger mismatches and temporary membership removed. Journals balanced and other-business inventory preserved in transaction. Syntax/whitespace checks pass. No UI changes or design exceptions.
+- **Follow-ups:** None for this addition. Existing hosted executor permission repair remains separate work; no history replay or permanent permission changes.
+
+### 2026-11-30: Populate Team 8 production catalog and six-month history (Codex)
+- **What:** Imported 18 ingredients, seven donuts/recipes, four drinks, Provo/Orem/Salt Lake shops and linked kitchens; 157 trading days per shop of connected purchasing, production, transfers, sales and closing waste.
+- **Why:** User approved estimated master data/opening stock and six months of simulated history at 700 donuts plus 100 drinks per shop per open day.
+- **How:** Private consistent 51-table/105-function backup restored locally; final-source replay and idempotency passed. Additive business-scoped RPC import committed atomically; manifest records 144,470 changes. Refreshed database statistics after bulk load.
+- **Files:** scripts/admin/team8-import.mjs, team8-day.sql, README, PROGRESS and archive; ignored backup/manifests/proofs.
+- **Preferences learned:** Monday–Saturday 6 AM–2 PM America/Denver, blank street addresses, approved prices/recipes; simulation exception recorded in README §8.5.
+- **Correction sweep:** Replaced earlier volume assumptions throughout the catalog/history generator and recorded the final values centrally.
+- **Rework:** Production requires kitchens. Live attempts rolled back on missing Auth schema access; final rehearsal reproduced drift and proved temporary permission inheritance is fully revoked before commit. Existing access defect remains. Preserved prior conflicted handoff verbatim before consolidating PROGRESS.
+- **Validation:** 329,700 donuts/47,100 drinks; exact daily counts; no negative stock, unbalanced journals, ledger/cost discrepancies or leftover donuts. Other-business fingerprints preserved. Follow-up 51-table comparison preserved original business/account records except concurrent Auth updated_at changes. Typecheck, syntax, calendar/catalog checks and whitespace checks pass. Completion documentation rechecked after the final README update; no further production writes.
+- **Design review:** No UI changes or design exceptions. Verified live Items (29), Inventory ($6,637.52 matching GL), Dashboard, Production (3,297 completed), Sales and Reports in signed-in Team 8 session. Slow initial loading resolved in a clean session after statistics refresh.
+- **Follow-ups:** Existing executor permission repair; measured recipes/addresses; simulated AP remains unpaid. Import and live verification complete. An initial assertion printed excess account metadata; later comparisons keep values private and report field names only.
+
+
 ### 2026-11-30: Deploy full pending release (Codex)
 - **What:** Published all pending production/MRP, email signup, navigation and discount changes to GitHub main/Pages and both Supabase projects.
 - **Why:** The user requested all changes pushed and published, including Supabase updates where needed.
@@ -101,40 +138,3 @@
 - **Rework:** Retained tenant-scoped system behavior and granted the policy access to its boolean system check.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Investigate catalog performance and assertion findings before deploying real database or publishing frontend. Demo report may be incompatible with the published frontend. Private backups retained in .env.tenancy-backups/20261125-production/.
-
-### 2026-11-25: Expand production, stocked kits and reporting (Codex)
-- **What:** Added active shop production, manufactured-kit stock handling, planned-kit MRP demand, and an all-status production report grouped by item; simplified production forms and added browser and rollback test coverage.
-- **Why:** Meet production order requirements while keeping a simple workflow and preventing double consumption or mixed-unit metrics.
-- **How:** Added ordered migrations and updated UI, API types, report, architecture, documentation and tests. Build, typecheck, design lint, eight MRP tests and both-theme browser regression pass. Disposable local PostgreSQL rollback suites pass for production kits, production report, BOM consumption, MRP, customer portal and business isolation. The six migrations are applied to demo only; the customer catalog test timed out and legacy assertion findings need review.
-- **Files:** Production and MRP features, domain types, six migrations, production kit and report SQL tests, browser verification, README, CONTRACT, architecture, archive and PROGRESS.
-- **Preferences learned:** Scrap cost is expensed; ordinary kits are assembled at sale and manufactured kits sell from finished stock. Report range uses creation dates.
-- **Correction sweep:** N/A.
-- **Rework:** Added manufactured-kit MRP drivers to avoid exploding already-stocked kit sales. Hosted demo rollback testing exposed missing Auth schema usage for the existing executor role; a direct grant was ineffective under hosted schema ownership; role membership and a system-session policy adjustment pass isolation and access tests, but customer catalog verification timed out.
-- **Design review:** Existing Glazed controls and tokens retained; browser regression covers both themes. No new design exceptions.
-- **Follow-ups:** Demo has migrations 20261125000001–006; real database and frontend remain unchanged. Diagnose catalog timeout and review assertion results before continuing. Private backups are in .env.tenancy-backups/20261125-production/.
-
-### 2026-11-25: Simplify production order entry (Codex)
-- **What:** Generalized production location and quantity labels, added explicit defect reason selection and displayed actual issued components.
-- **Why:** Support in-house processing beyond donuts and make production records easier to understand.
-- **How:** Reused Glazed controls, retained automatic scrap quantities and blocked known shortages.
-- **Files:** ProductionPage.tsx, ProductionDetailPage.tsx, PROGRESS.md.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** None.
-- **Design review:** Existing Glazed controls and tokens retained; browser checks cover both themes.
-- **Follow-ups:** See integrated production entry above for verification and rollout status.
-
-### 2026-11-20: Implement and deploy independent business registration (Codex)
-- **What:** Shipped public owner registration, independent businesses/memberships, switching, shareable shops and a compact login with expandable demo access.
-- **Why:** Anyone needs to create their own business from login, with fewer words on the screen.
-- **How:** Applied four tenant migrations and deployed People/onboarding to both projects after backup-restore rehearsals and exact original-data/credential fingerprint checks. Enabled real registration only after frontend and isolation validation. 95 JS/13 TS tests, build/typechecks, design lint, both-theme browser regressions and five rollback SQL suites pass; actual SQL covers 216 actor/target/requested-role assignments, 36 self changes and 36 invitation combinations. Live two-business signup/switch/shop privacy, six demo roles and private-channel authorization pass. Pages run `44671980753` successfully published final feature commit `803ffdd`; local main is synchronized.
-- **Files:** Tenant migrations/APIs, auth/routes/shop links, shared shell/storage/realtime, reset guards, verification suites, README, architecture, CONTRACT and PROGRESS.
-- **Preferences learned:** Independent businesses per login, owner signup without setup code/email verification, concise login and expandable demo; recorded in README §8.1/§8.5.
-- **Correction sweep:** Replaced installation-wide owner setup, global credential management and public operational channels across frontend, APIs, SQL, scripts and current docs; preserved legacy shop links and isolated demo access.
-- **Rework:** Rehearsal caught signup membership leakage and scoped-reset back-link cycles; fixed before rollout. Added whole-document refresh when a persisted membership is invalidated, matching explicit switching. Integrated concurrent deployment/CLI and authorized-retirement records without dropping source changes.
-- **Design review:** Glazed components/tokens, visible labels/focus, one primary action, light/dark desktop/mobile reviewed. Long business/location names remain visible without horizontal overflow at 390px; wrapped staff/shop headers keep selectors usable. No new design exceptions; existing README §8.1 exceptions retained.
-- **Follow-ups:** Retain ignored backups. Configure SMTP before real invitations. No automatic demo reset scheduled; no feature work remains.
-
-
-## Archive Index
-- `docs/progress-archive/2026-11.md`

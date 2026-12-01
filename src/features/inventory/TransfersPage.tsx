@@ -1,3 +1,4 @@
+import { useProductionLocations } from '@/hooks/useProductionLocations';
 import { useMemo, useState } from 'react';
 import {
   Alert, Badge, Button, Checkbox, ConfirmDialog, DataTable, Dialog, EmptyState, PageHeader, QtyCell, Select, StatusBadge, Tabs, TextField,
@@ -18,6 +19,7 @@ export default function TransfersPage() {
   const { hasRole } = useRole();
   const canWrite = hasRole('manager', 'cashier', 'baker');
   const transfersQ = useTransfers();
+  const { atShops } = useProductionLocations();
   const locationsQ = useLocations();
   const itemsQ = useItems();
   const [tab, setTab] = useState<Tab>('all');
@@ -47,7 +49,7 @@ export default function TransfersPage() {
     { key: 'trf_no', header: 'Transfer', mono: true, sortable: true },
     {
       key: 'route', header: 'From and to',
-      render: (t) => <span><strong>{locMap.get(t.from_location_id)?.name ?? '—'}</strong> to {locMap.get(t.to_location_id)?.name ?? '—'}</span>,
+      render: (t) => <span><strong>{locMap.get(t.from_location_id)?.name ?? '—'}</strong>{t.is_location_merge ? ' · Historical internal move' : <> to {locMap.get(t.to_location_id)?.name ?? '—'}</>}</span>,
     },
     { key: 'status', header: 'Status', render: (t) => <StatusBadge status={t.status} /> },
     {
@@ -82,7 +84,7 @@ export default function TransfersPage() {
       <PageHeader
         title="Transfers"
         breadcrumb={[{ label: 'Stock' }, { label: 'Inventory', to: '/inventory' }, { label: 'Transfers' }]}
-        subtitle="Move stock between the kitchen and the shops. Releasing a bake plan creates planned transfers for you."
+        subtitle={atShops ? 'Move stock between shops. Each shop produces its own donuts.' : 'Move stock between the kitchen and the shops. Releasing a bake plan creates planned transfers for you.'}
         actions={canWrite ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New transfer</Button> : undefined}
       />
       {transfersQ.error && <ErrorAlert error={transfersQ.error} onRetry={() => void transfersQ.refetch()} />}
@@ -159,9 +161,9 @@ function NewTransferDialog({ onClose }: { onClose: () => void }) {
   const availQ = useAvailability();
   const { locationId } = useSelectedLocation();
   const locations = locationsQ.data ?? [];
-  const kitchen = locations.find((l) => l.kind === 'kitchen');
+  const { defaultLocation } = useProductionLocations();
   const firstShop = locations.find((l) => l.kind === 'shop');
-  const [from, setFrom] = useState<string>(String(kitchen?.id ?? locationId ?? ''));
+  const [from, setFrom] = useState<string>(String(defaultLocation?.id ?? locationId ?? ''));
   const [to, setTo] = useState<string>(String(firstShop?.id ?? ''));
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [moveNow, setMoveNow] = useState(true);

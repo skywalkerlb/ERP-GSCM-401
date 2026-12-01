@@ -17,7 +17,7 @@ const TOPIC_DOMAINS: Array<[prefix: string, domains: QueryDomain[]]> = [
   ['day.closed', ['freshness', 'inventory', 'finance', 'reports', 'mrp']],
   ['bakeplan.released', ['bakeplan', 'forecast', 'production', 'transfers', 'inventory', 'mrp']],
   ['expense.recorded', ['finance', 'reports']],
-  ['settings.updated', ['settings', 'purchasing', 'suppliers', 'mrp', 'forecast', 'bakeplan', 'inventory', 'reports', 'finance']],
+  ['settings.updated', ['locations', 'production', 'transfers', 'catalog', 'settings', 'purchasing', 'suppliers', 'mrp', 'forecast', 'bakeplan', 'inventory', 'reports', 'finance']],
   ['item.', ['items', 'catalog', 'inventory', 'purchasing', 'mrp']],
   ['customer.', ['customers', 'orders']],
   ['discount.', ['discounts']],
