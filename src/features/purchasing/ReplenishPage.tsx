@@ -26,9 +26,10 @@ export default function ReplenishPage() {
   const [created, setCreated] = useState<AutoReplenishPo[] | null>(null);
   const [formulaItem, setFormulaItem] = useState<string>('');
 
+  const suggestionParams = { use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon) };
   const sugQ = useQuery({
-    queryKey: queryKeys.purchasing.scope('replenish', { useRop, useMrp, horizon }),
-    queryFn: () => reports.replenishSuggestions({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon), ...(production.atShops ? { location_id: production.defaultLocation?.id } : {}) }),
+    queryKey: queryKeys.purchasing.scope('replenish', suggestionParams),
+    queryFn: () => reports.replenishSuggestions(suggestionParams),
   });
   const analysisQ = useQuery({ queryKey: queryKeys.purchasing.scope('reorder-analysis'), queryFn: () => views.reorderAnalysis() });
 
@@ -41,7 +42,10 @@ export default function ReplenishPage() {
   const lateCount = orderable.filter((r) => r.urgency === 'late').length;
 
   const run = useAction(
-    () => rpc.autoReplenish({ use_rop: useRop, use_mrp: useMrp, horizon_days: Number(horizon), ...(production.atShops ? { location_id: production.defaultLocation?.id } : {}) }),
+    () => rpc.autoReplenish({
+      ...suggestionParams,
+      location_id: production.atShops ? production.defaultLocation?.id : undefined,
+    }),
     {
       invalidate: STOCK_DOMAINS, errorTitle: 'Could not create the draft orders',
       success: (r) => (r.length ? `${plural(r.length, 'draft purchase order')} created.` : 'Nothing needed ordering right now.'),
@@ -87,7 +91,7 @@ export default function ReplenishPage() {
         breadcrumb={[{ label: 'Buy' }, { label: 'Purchasing', to: '/purchasing' }, { label: 'Auto-replenish' }]}
         subtitle="What to order now, why, and how much. One click turns it into draft purchase orders grouped by supplier."
         actions={
-          <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || orderable.length === 0 || production.loading || !production.defaultLocation}>
+          <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || !sugQ.isSuccess || orderable.length === 0 || production.loading || !production.defaultLocation}>
             {run.isPending ? 'Creating' : 'Create draft POs'}
           </Button>
         }
@@ -98,7 +102,7 @@ export default function ReplenishPage() {
       {created && (
         <Card
           title={created.length ? `${plural(created.length, 'draft PO')} created, ${formatMoney(poTotal)} in total` : 'Nothing to order'}
-          subtitle={created.length ? 'Review them, then send each one to its supplier.' : 'Everything is above its reorder point and covered by open orders.'}
+          subtitle={created.length ? 'Review them, then send each one to its supplier.' : 'No draft purchase orders were created.'}
           actions={created.length ? <Button variant="ghost" onClick={() => setCreated(null)}>Dismiss</Button> : undefined}
         >
           <div className="gz-stack gz-stack--sm">
@@ -122,12 +126,14 @@ export default function ReplenishPage() {
         </Card>
       )}
 
-      <div className="gz-grid-stats">
-        <StatCard label="Items to order" value={formatNumber(orderable.length)} icon="package" tint="pink" caption={`${plural(rows.length - orderable.length, 'item')} already on a draft`} />
-        <StatCard label="Suppliers" value={formatNumber(supplierCount)} icon="building" tint="lilac" caption="One draft PO each" />
-        <StatCard label="Estimated spend" value={formatMoney(totalSpend)} icon="money" tint="mint" caption="At each supplier's quoted cost" />
-        <StatCard label="Late to order" value={formatNumber(lateCount)} icon="clock" tint={lateCount ? 'butter' : 'mint'} caption="Order-by date already passed" />
-      </div>
+      {sugQ.isSuccess && (
+        <div className="gz-grid-stats">
+          <StatCard label="Items to order" value={formatNumber(orderable.length)} icon="package" tint="pink" caption={`${plural(rows.length - orderable.length, 'item')} already on a draft`} />
+          <StatCard label="Suppliers" value={formatNumber(supplierCount)} icon="building" tint="lilac" caption="One draft PO each" />
+          <StatCard label="Estimated spend" value={formatMoney(totalSpend)} icon="money" tint="mint" caption="At each supplier's quoted cost" />
+          <StatCard label="Late to order" value={formatNumber(lateCount)} icon="clock" tint={lateCount ? 'butter' : 'mint'} caption="Order-by date already passed" />
+        </div>
+      )}
 
       <div>
         <Toolbar end={<Button variant="ghost" onClick={() => navigate('/purchasing/review')}>Periodic review instead</Button>}>
@@ -138,27 +144,31 @@ export default function ReplenishPage() {
             options={[{ value: '3', label: 'Next 3 days' }, { value: '7', label: 'Next 7 days' }, { value: '14', label: 'Next 14 days' }, { value: '28', label: 'Next 28 days' }]}
           />
         </Toolbar>
-        <DataTable<ReplenishSuggestion>
-          aria-label="Replenishment suggestions" columns={columns} rows={rows} rowKey="item_id" loading={sugQ.isLoading || itemsQ.isLoading}
-          defaultSort={{ key: 'order_by', dir: 'asc' }}
-          empty={<EmptyState icon="checkCircle" title="Nothing needs ordering" description="Every item is above its reorder point and covered by open orders. Nice and stocked." />}
-        />
+        {(sugQ.isPending || sugQ.isSuccess) && (
+          <DataTable<ReplenishSuggestion>
+            aria-label="Replenishment suggestions" columns={columns} rows={rows} rowKey="item_id" loading={sugQ.isPending || itemsQ.isLoading}
+            defaultSort={{ key: 'order_by', dir: 'asc' }}
+            empty={<EmptyState icon="checkCircle" title="Nothing needs ordering" description="There are no replenishment suggestions for the selected filters." />}
+          />
+        )}
       </div>
 
-      <Card
-        title="How the numbers are worked out"
-        subtitle="Live inputs for one item. Pick an item to see its own numbers."
-        actions={
-          formulaChoices.length > 0 ? (
-            <Select
-              aria-label="Item to explain" value={String(chosen?.item_id ?? '')} onChange={(e) => setFormulaItem(e.target.value)} className="stk-toolbar-field--sm"
-              options={formulaChoices.map((r) => ({ value: String(r.item_id), label: itemMap.get(r.item_id)?.name ?? r.name }))}
-            />
-          ) : undefined
-        }
-      >
-        {chosenAnalysis && settingsQ.data ? <Formulas a={chosenAnalysis} z={toNumber(settingsQ.data.service_level_z)} /> : <p className="gz-muted">Suggestions appear here once there is something to order.</p>}
-      </Card>
+      {sugQ.isSuccess && (
+        <Card
+          title="How the numbers are worked out"
+          subtitle="Live inputs for one item. Pick an item to see its own numbers."
+          actions={
+            formulaChoices.length > 0 ? (
+              <Select
+                aria-label="Item to explain" value={String(chosen?.item_id ?? '')} onChange={(e) => setFormulaItem(e.target.value)} className="stk-toolbar-field--sm"
+                options={formulaChoices.map((r) => ({ value: String(r.item_id), label: itemMap.get(r.item_id)?.name ?? r.name }))}
+              />
+            ) : undefined
+          }
+        >
+          {chosenAnalysis && settingsQ.data ? <Formulas a={chosenAnalysis} z={toNumber(settingsQ.data.service_level_z)} /> : <p className="gz-muted">Suggestions appear here once there is something to order.</p>}
+        </Card>
+      )}
     </div>
   );
 }

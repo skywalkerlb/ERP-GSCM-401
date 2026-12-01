@@ -96,6 +96,12 @@ try {
     pack_size: 4,
     preferred_supplier_id: 1,
   };
+  const replenishArgs = { p_use_rop: true, p_use_mrp: true, p_horizon_days: 7 };
+  const replenishSuggestion = {
+    item_id: component.id, sku: component.sku, name: component.name, uom: component.uom,
+    supplier_id: 1, supplier_name: "Supplier", qty: 4, unit_cost: 1, line_total: 4,
+    source: "rop", urgency: "order_now", has_open_draft: false,
+  };
   const shops = [
     {
       id: 1,
@@ -235,6 +241,7 @@ try {
     const errors = [];
     let placed = null;
     let postedSale = null;
+    let legacyReplenishWrite = null;
     let managedCodes = [
       { id: '11111111-0000-4000-8000-000000000001', code: 'EMPGlazed', name: 'Employee Discount', percent: 20, is_active: true },
       { id: '11111111-0000-4000-8000-000000000002', code: 'BLKFRI25', name: 'Black Friday', percent: 25, is_active: true },
@@ -343,6 +350,12 @@ try {
           {mo_id: 2, mo_number: "MO-00002", name: "Parent 1", sku: "P1", uom: "each", location_name: "Orem", status: "planned", created_at: "2026-11-20T12:00:00Z", started_at: null, finished_at: null, qty_planned: 5, qty_started: null, qty_good: null, qty_scrapped: null, qty_reworked: null, cycle_hours: null}]
       };
       else if (name === "mrp_weekly") result = plans;
+      else if (name === "replenish_suggestions") {
+        assert.deepEqual(req.postDataJSON(), replenishArgs);
+        result = [replenishSuggestion];
+      } else if (name === "auto_replenish") {
+        legacyReplenishWrite = req.postDataJSON();
+      }
       else if (name === "sales_orders")
         result = [
           {
@@ -419,6 +432,11 @@ try {
         true,
       );
       await page.getByLabel("Include the forecast").uncheck();
+      await page.goto(`${appOrigin}/purchasing/replenish`);
+      await page.getByRole("table", { name: "Replenishment suggestions" }).getByText(component.name).waitFor();
+      await page.getByRole("button", { name: "Create draft POs", exact: true }).click();
+      await page.getByRole("heading", { name: "Nothing to order", exact: true }).waitFor();
+      assert.deepEqual(legacyReplenishWrite, replenishArgs);
       await page.goto(`${appOrigin}/production`);
       await page.getByRole("button", { name: "New production order" }).click();
       const productionDialog = page.getByRole("dialog");
@@ -647,6 +665,8 @@ try {
     }, { user, theme });
     const page = await context.newPage();
     const errors = []; const writes = [];
+    const suggestionReads = [];
+    let failSuggestions = true;
     page.on("pageerror", e => errors.push(e.message));
     const locations = [shops[0], shops[1], {...shops[0], id: 4, code: "SLC", name: "Salt Lake"}];
     const settings = { id: 1, produce_at_shops: true, business_name: "Glazed Team 8", default_tax_rate: .0725, ordering_cost_per_po: 45, holding_cost_rate_annual: .25, service_level_z: 1.65, usage_window_days: 90, review_period_days: 7, use_actual_lead_time: false, bake_buffer_pct: .08, day_old_markdown_pct: .5, score_w_ontime: .4, score_w_fill: .35, score_w_lead: .25, keep_threshold: 90, watch_threshold: 75, timezone: "America/Denver" };
@@ -668,7 +688,22 @@ try {
       else if (name === "production_orders" && url.searchParams.has('id')) result={id:77,mo_number:'MO-00077',status:'planned',item_id:1,location_id:2,qty_planned:12,due_date:'2027-01-01',items:parents[0],locations:{name:'Orem',code:'ORM'}};
       else if (name === "bake_plans") result={id:1,plan_no:'BP-00001',status:'draft',plan_date:url.searchParams.get('plan_date')?.replace('eq.','')};
       else if (name === "bake_plan_lines") result=locations.map((l,i)=>({id:i+1,plan_id:1,item_id:1,location_id:l.id,forecast_qty:12,so_qty:0,planned_qty:l.id===2?24:12,override_qty:null,final_qty:l.id===2?24:12,items:parents[0]}));
-      else if (name === "replenish_suggestions") result=[{item_id:6,sku:'FLOUR',name:'Bread flour',uom:'lb',supplier_id:1,supplier_name:'Supplier',qty:4,unit_cost:1,line_total:4,source:'rop',urgency:'order_now',has_open_draft:false}];
+      else if (name === "replenish_suggestions") {
+        const args = req.postDataJSON();
+        suggestionReads.push(args);
+        const { p_horizon_days: horizon } = args;
+        const headers = { "access-control-allow-origin": "*" };
+        if (Object.keys(args).sort().join(",") !== Object.keys(replenishArgs).sort().join(",")) {
+          return route.fulfill({
+            status: 404, headers,
+            json: { code: "PGRST202", message: "Could not find the function public.replenish_suggestions in the schema cache" },
+          });
+        }
+        if (failSuggestions) {
+          return route.fulfill({ status: 503, headers, json: { message: "Suggestions temporarily unavailable" } });
+        }
+        result = horizon === 3 ? [] : [replenishSuggestion];
+      }
       else if (name === "auto_replenish_at_location") {writes.push({name,body:req.postDataJSON()});result=[];}
       else if (name === "transfers") result=[{id:1,trf_no:'TRF-00001',from_location_id:1,to_location_id:1,status:'completed',is_location_merge:true,created_at:'2026-11-30T12:00:00Z'}];
       return route.fulfill({ status:200,json:result,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"} });
@@ -707,9 +742,48 @@ try {
     await page.getByText(/Orders go to Orem/).waitFor();
     await page.goto(appOrigin+'/purchasing/replenish');
     await page.getByText(/purchase orders receive at Orem/).waitFor();
-    await page.getByRole('button',{name:'Create draft POs',exact:true}).click();
-    await page.getByRole('heading',{name:'Nothing to order',exact:true}).waitFor();
-    assert.equal(writes.at(-1).name,'auto_replenish_at_location');assert.equal(writes.at(-1).body.p_location_id,2);
+    const draftButton = page.getByRole("button", { name: "Create draft POs", exact: true });
+    const suggestionsTable = page.getByRole("table", { name: "Replenishment suggestions" });
+    const emptySuggestions = page.getByText("Nothing needs ordering", { exact: true });
+    const retrySuggestions = page.getByRole("button", { name: "Try again", exact: true });
+    async function assertSuggestionsError() {
+      await page.getByText("Suggestions temporarily unavailable").waitFor();
+      assert(await draftButton.isDisabled());
+      assert(await page.getByLabel("MRP horizon").isEnabled());
+      assert.equal(await page.getByText("Items to order", { exact: true }).count(), 0);
+      assert.equal(await page.getByRole("heading", { name: "How the numbers are worked out" }).count(), 0);
+      assert.equal(await suggestionsTable.count(), 0);
+      assert.equal(await emptySuggestions.count(), 0);
+    }
+    await assertSuggestionsError();
+    await page.screenshot({ path: `/private/tmp/glazed-replenish-error-${theme}.png`, fullPage: true, animations: "disabled" });
+    failSuggestions = false;
+    await retrySuggestions.click();
+    await suggestionsTable.getByText(component.name).waitFor();
+    assert.equal(await retrySuggestions.count(), 0);
+
+    await page.getByLabel("MRP horizon").selectOption("3");
+    await emptySuggestions.waitFor();
+    assert(await draftButton.isDisabled());
+    await page.getByLabel("MRP horizon").selectOption("7");
+    await suggestionsTable.getByText(component.name).waitFor();
+    await page.locator(".app-topbar").getByLabel("Location", { exact: true }).selectOption("1");
+    await page.getByText(/purchase orders receive at Provo/).waitFor();
+    await suggestionsTable.getByText(component.name).waitFor();
+    await page.screenshot({ path: `/private/tmp/glazed-replenish-results-${theme}.png`, fullPage: true, animations: "disabled" });
+
+    // PO invalidation triggers a refetch with the previous suggestion rows in cache.
+    failSuggestions = true;
+    await draftButton.click();
+    await page.getByRole("heading", { name: "Nothing to order", exact: true }).waitFor();
+    assert.deepEqual(writes.at(-1), {
+      name: "auto_replenish_at_location", body: { ...replenishArgs, p_location_id: 1 },
+    });
+    await assertSuggestionsError();
+    assert(suggestionReads.some((args) => args.p_horizon_days === 3));
+    for (const args of suggestionReads) {
+      assert.deepEqual(args, { ...replenishArgs, p_horizon_days: args.p_horizon_days === 3 ? 3 : 7 });
+    }
     await page.goto(appOrigin+'/inventory/transfers');
     await page.getByText(/Historical internal move/).waitFor();
     assert(!/kitchen/i.test(await page.locator('body').innerText()));

@@ -4,6 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+- Auto-replenish now sends the company-wide suggestion request and uses the shop only for draft creation. Build, design lint, browser and local database rollback checks pass.
 **2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
 - All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
 - Scoped private backup contains 145,077 Team 8 rows and shared schema metadata, with no Auth records. Local rehearsal and live atomic merge passed; proofs remain in ignored .env.shop-production/. Other businesses and public demo were not consolidated.
@@ -11,17 +12,29 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- None. Team 8 consolidation, publication, live verification and workspace reconciliation are complete.
+- Publish the Auto-replenish fix and verify the signed-in Team 8 page.
 
 ## Next Steps
-1. Retain private backups and operation proofs; no inventory/history replay is needed.
-2. Replace estimated recipes/costs with measured values and add street addresses when available. Historical data is the previously authorized simulation; simulated supplier bills remain unpaid.
-3. Configure SMTP before staff invitations. Preserve unrelated local package/tooling changes and existing index conflicts when synchronizing the original checkout.
+1. Confirm Auto-replenish after GitHub Pages publishes.
+2. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
+3. Configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- None for this request. Team 8-only scope, full history merge and additional shops are confirmed.
+- None for Auto-replenish. The selected shop is the receiving destination for company-wide suggestions.
 
 ## Recent Changes
+### 2026-12-01: Restore Auto-replenish in shop production (Codex)
+- **What:** Fixed the company-wide suggestion request and displayed the retry state without an empty-stock message on failure.
+- **Why:** The Team 8 rollout added a location argument that the suggestion function does not accept.
+- **How:** Use the two source filters and horizon for suggestions. Supply the selected receiving shop to draft creation.
+- **Files:** Auto-replenish page, browser regression suite, README, PROGRESS and the November archive.
+- **Preferences learned:** None.
+- **Correction sweep:** Checked the single suggestion caller and both draft RPC paths.
+- **Rework:** Built on current GitHub main in an isolated checkout to preserve unrelated local edits.
+- **Validation:** Added browser coverage for exact RPC arguments, retry, cached results on error, empty success and both receiving modes. Full browser suite, build/typecheck, design lint, 113 JS tests and the shop-production rollback suite passed.
+- **Design review:** Reviewed success and error screens in both themes with existing Glazed components and tokens.
+- **Follow-ups:** Verify and publish the frontend fix.
+
 ### 2026-12-01: Consolidate Team 8 into three shop locations (Codex)
 - **What:** Published shop production and merged all Team 8 kitchens into Provo, Orem and Salt Lake, including ingredients and location-linked history.
 - **Why:** User wants three city locations throughout Team 8 and permits additional shops when needed.
@@ -128,13 +141,5 @@
 - **Validation:** Exact receipt-only release typecheck, production build, design lint and whitespace checks pass. No tokens, layout styles or API behavior changed; both themes use shared DataTable/QtyCell styles.
 - **Follow-ups:** Verify main push and Pages publication. Discount rollout remains pending user sign-in; no Supabase mutation occurred.
 
-### 2026-11-25: Verify hosted executor access (Codex)
-- **What:** Applied executor role membership and tenant policy migrations on demo only.
-- **Why:** Hosted Supabase does not permit direct Auth schema usage grants to the custom executor.
-- **How:** Demo production, BOM, MRP, access and business-isolation rollback checks passed; customer catalog test timed out and broad legacy assertions returned findings requiring review.
-- **Files:** Three executor migrations, security assertion, CONTRACT and PROGRESS; demo migration history.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** Retained tenant-scoped system behavior and granted the policy access to its boolean system check.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** Investigate catalog performance and assertion findings before deploying real database or publishing frontend. Demo report may be incompatible with the published frontend. Private backups retained in .env.tenancy-backups/20261125-production/.
+## Archive Index
+- `docs/progress-archive/2026-11.md`
