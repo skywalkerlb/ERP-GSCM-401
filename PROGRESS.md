@@ -4,35 +4,34 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-30.** The full pending release is integrated: production/MRP, managed discounts, email/username signup and navigation wording. Both real and demo Supabase projects now have all 39 migrations. Source commit 9f24eb7 is on release/all-pending-20261130; main publication is the remaining step.
+**As of 2026-11-30.** The full pending release is integrated: production/MRP, managed discounts, email/username signup and navigation wording. Both real and demo Supabase projects now have all 39 migrations. All source changes are pushed to main and live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Pages run 46571981494 successfully published source/release commit 0d97b08; the release branch retains source commit 9f24eb7 as a safety copy.
 - Build, design lint, 113 JS tests, 13 TS tests and the full both-theme/mobile browser suite pass.
 - Hosted production/MRP/BOM/discount/access/customer/tenant-isolation rollback suites pass; post-deployment accounting/security checks pass (84 demo, 79 real; real has no seeded stock in the default business). Actual authenticated discount checkout verifies stock, COGS, balanced GL and atomic stale-rate rejection.
 - Catalog planning fix resolves fixture timeout: full portal suite is about 4 seconds on demo and 1.4 seconds on real; live demo catalog is 358ms. All six live demo roles and report/discount APIs pass.
 - Existing import completed without interruption. Verified private real/demo backups, including real-final.dump after the import, remain in ignored .env.tenancy-backups/20261130-full-release/. Registration remains enabled only on real; SMTP for staff invitations remains deferred.
 
 ## In-flight Work
-- Push the complete release to main, verify GitHub Pages publication and check the published assets.
-- No application implementation or Supabase rollout work remains for this release.
+- None for this release. All pending application changes and required Supabase updates are deployed and verified.
 
 ## Next Steps
-1. Publish main and verify the GitHub Pages workflow and live site.
-2. Retain private backups and safety stash. Owners configure their business; configure SMTP before staff invitations.
+1. Retain private backups, release branch and safety stash.
+2. Owners configure their business; configure SMTP before staff invitations. No release deployment work remains.
 
 ## Open Questions for the User
-- No input or additional deployment permission is needed. The import question is resolved: it completed without intervention. Project due date remains unspecified.
+- None for the completed release. The unrelated import finished without intervention. Project due date remains unspecified.
 
 ## Recent Changes
 ### 2026-11-30: Deploy full pending release (Codex)
-- **What:** Combined all pending production/MRP, email signup, navigation and discount changes; deployed required migrations to both Supabase projects.
+- **What:** Published all pending production/MRP, email signup, navigation and discount changes to GitHub main/Pages and both Supabase projects.
 - **Why:** The user requested all changes pushed and published, including Supabase updates where needed.
 - **How:** Integrated discount features and combined tests; retained production/signup/supplier work. Modernized legacy security fixtures, made the registration gate fixture independent of hosted configuration, and added a forward catalog planning fix after reproducing the timeout.
 - **Files:** Pending application, migrations, verification suites, README, CONTRACT, PROGRESS and archive.
 - **Preferences learned:** Publish all completed pending changes together for this release.
 - **Correction sweep:** Preserved all existing changes and included the deferred discount feature; no backend reset or reseed.
 - **Rework:** Existing SQL credentials replace CLI login. Waited for an unrelated import; backup/rehearsal lock contention aborted the fresh backup, so final steps run sequentially. Obsolete tests are aligned with tenancy.
-- **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Real/demo production/MRP/BOM/discount/customer/access/isolation rollback checks pass; 84 demo and 79 real accounting/security checks pass. Actual cashier checkout verifies totals/stock/GL and stale-code rollback. All six live demo roles and updated APIs pass. All 39 migrations applied to both projects. Obsolete installation bootstrap suite is superseded by tenant registration coverage.
+- **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Real/demo production/MRP/BOM/discount/customer/access/isolation rollback checks pass; 84 demo and 79 real accounting/security checks pass. Actual cashier checkout verifies totals/stock/GL and stale-code rollback. All six live demo roles and updated APIs pass. All 39 migrations applied to both projects. Pages run 46571981494 succeeded; live site returns 200 and assets verify navigation/discount/email-signup updates. Obsolete installation bootstrap suite is superseded by tenant registration coverage.
 - **Design review:** Shared Glazed components/tokens retained; documented Title Case exceptions include discount controls.
-- **Follow-ups:** Supabase deployment complete; publish main and verify Pages. Private backups retained.
+- **Follow-ups:** Release complete. Retain private backups and safety copies; SMTP remains an existing operational follow-up.
 
 ### 2026-11-30: Accept email addresses for customer signup (Codex)
 - **What:** Allow email or username signup with normalized email sign-in and updated field guidance.
