@@ -4,35 +4,35 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-01:** Team 8 shop-production migration applied to real production (40 migrations). App changes are verified locally; publishing and atomic kitchen-to-shop consolidation remain in flight. Scoped backup and merge rehearsal preserve all history and 30 donuts per flavor at each shop. Other businesses/demo unchanged.
-
-**As of 2026-11-30.** The full pending release is integrated: production/MRP, managed discounts, email/username signup and navigation wording. Both real and demo Supabase projects now have all 39 migrations. All source changes are pushed to main and live on [Glazed](https://skywalkerlb.github.io/ERP-GSCM-401/). Pages run 46571981494 successfully published source/release commit 0d97b08; the release branch retains source commit 9f24eb7 as a safety copy.
-- Build, design lint, 113 JS tests, 13 TS tests and the full both-theme/mobile browser suite pass.
-- Hosted production/MRP/BOM/discount/access/customer/tenant-isolation rollback suites pass; post-deployment accounting/security checks pass (84 demo, 79 real; real has no seeded stock in the default business). Actual authenticated discount checkout verifies stock, COGS, balanced GL and atomic stale-rate rejection.
-- Catalog planning fix resolves fixture timeout: full portal suite is about 4 seconds on demo and 1.4 seconds on real; live demo catalog is 358ms. All six live demo roles and report/discount APIs pass.
-- Existing import completed without interruption. Verified private real/demo backups, including real-final.dump after the import, remain in ignored .env.tenancy-backups/20261130-full-release/. Registration remains enabled only on real; SMTP for staff invitations remains deferred.
+**2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
+- All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
+- Scoped private backup contains 145,077 Team 8 rows and shared schema metadata, with no Auth records. Local rehearsal and live atomic merge passed; proofs remain in ignored .env.shop-production/. Other businesses and public demo were not consolidated.
+- Real backend has the new shop-production migration (40 total); demo retains its 39-migration release. Existing manufactured kits, reports, MRP, discounts, registration and tenant boundaries are preserved.
+- Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Team 8 shop consolidation: latest-release integration, rehearsal and publication underway.
+- None for Team 8 consolidation. Completing final documentation and workspace reconciliation.
 
 ## Next Steps
-1. Verify latest-compatible shop migration, scoped merger and UI; deploy and verify Team 8.
-2. Owners configure their business; configure SMTP before staff invitations. No release deployment work remains.
+1. Retain private backups and operation proofs; no inventory/history replay is needed.
+2. Replace estimated recipes/costs with measured values and add street addresses when available. Historical data is the previously authorized simulation; simulated supplier bills remain unpaid.
+3. Configure SMTP before staff invitations. Preserve unrelated local package/tooling changes and existing index conflicts when synchronizing the original checkout.
 
 ## Open Questions for the User
-- Scope confirmed: Team 8 only; merge history; allow additional shops. No consolidation questions remain. Project due date remains unspecified.
+- None for this request. Team 8-only scope, full history merge and additional shops are confirmed.
 
 ## Recent Changes
 ### 2026-12-01: Consolidate Team 8 into three shop locations (Codex)
-- **What:** Implementing per-shop production and full kitchen-to-shop inventory/history merger for Team 8.
-- **Why:** User wants only Provo, Orem and Salt Lake throughout Team 8, with additional shops allowed if needed.
-- **How:** Compatible per-business setting, shop production/bake plans/receiving, scoped atomic location remap with accounting/stock preservation and local rehearsal.
-- **Files:** Backend migration/admin tooling, affected frontend workflows, contract, README and PROGRESS.
-- **Preferences learned:** Team 8 only; merge history; no separate kitchens; permit new shops; preserve other businesses/demo.
-- **Correction sweep:** Located kitchen assumptions in production, forecast, purchasing, MRP, stock, settings and copy; update them consistently for Team 8 while keeping legacy businesses compatible.
-- **Rework:** Automatic review rejected a cross-business/Auth backup; switched to Team 8-only rows and shared schema metadata, with no Auth records. Integrated newer released kit/report/discount features. Initial hosted migration rolled back on function-owner schema privilege; assign ownership with transaction-local grant restoration.
-- **Validation:** Scoped Team 8 backup completed (145,077 rows, no Auth records). Backend migration adds per-business shop mode, shop bake plans, receiving-location replenishment and existing hosted executor permissions. Frontend workflows now use the business production mode; Team 8 ingredient checks are per-shop and receiving defaults follow the selected shop. Local merger preservation assertions passed (costs, stock, journals, sales, 30 donuts per flavor retained); authenticated/legacy workflow SQL tests passed (shop BOM use, isolation, short-stock rollback, bake release/day, selected-shop replenishment, new shops and actor identity). Both-theme browser checks, 113 JS tests, typecheck, production build and design lint pass. Visual review completed; screenshot animations disabled to capture fully opened dialogs. Prior conflict marker text in archive indented for valid Git checks; no production location changes yet. Latest release integration preserves manufactured kits, reporting and discounts.
-- **Follow-ups:** Publish the verified frontend, run atomic Team 8 merge and verify live operations.
+- **What:** Published shop production and merged all Team 8 kitchens into Provo, Orem and Salt Lake, including ingredients and location-linked history.
+- **Why:** User wants three city locations throughout Team 8 and permits additional shops when needed.
+- **How:** Optional per-business production mode, per-shop bake plans/ingredient checks/receiving, scoped backup and atomic FK remapping with exact stock/cost/sales/accounting assertions. Historical internal transfers remain audit records.
+- **Files:** Shop-production migration, Team 8 admin tooling, affected workflows, browser/SQL tests, README, CONTRACT, archive and PROGRESS.
+- **Preferences learned:** Team 8 only; merge history; no separate kitchens; allow additional shops. Recorded in README §8.5.
+- **Correction sweep:** Production, forecast, purchasing, MRP, receiving, inventory, transfers, settings and current documentation follow shop production for Team 8; other businesses retain configured workflows.
+- **Rework:** Automatic review rejected a broad backup; used only Team 8 rows and shared metadata, no Auth records. Integrated the newer kit/report/discount release. Hosted migration ownership assignment uses a temporary schema grant restored within its transaction. Live rollback fixture selects an unused date to preserve an existing user bake plan.
+- **Validation:** Scoped restore/rehearsal and live merge pass. All 21 balances remain 30 donuts; $6,637.52 inventory matches GL; costs, sales and journals preserved. 113 JS/13 TS tests, build/typecheck/design lint and both-theme browser checks pass. Local shop/legacy, kit/report/MRP SQL checks pass; live Team 8-only rollback workflow checks pass. Source commit 406284e and successful Pages run 46767961438 verified; live inventory/settings show three shops.
+- **Design review:** Existing Glazed components and tokens retained; light/dark production, bake-plan and location screens reviewed. No new design exceptions.
+- **Follow-ups:** Retain ignored backup/proofs. No consolidation work remains; original checkout index conflicts and unrelated tooling changes remain preserved.
 
 ### 2026-12-01: Add current Team 8 donut inventory (Codex)
 - **What:** Added 30 fresh donuts per flavor at each Team 8 shop: Provo 210, Orem 210, Salt Lake 210; 630 total through 21 completed batches and three transfers.
