@@ -11,7 +11,7 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- None for Team 8 consolidation. Completing final documentation and workspace reconciliation.
+- None. Team 8 consolidation, publication, live verification and workspace reconciliation are complete.
 
 ## Next Steps
 1. Retain private backups and operation proofs; no inventory/history replay is needed.
@@ -32,7 +32,7 @@
 - **Rework:** Automatic review rejected a broad backup; used only Team 8 rows and shared metadata, no Auth records. Integrated the newer kit/report/discount release. Hosted migration ownership assignment uses a temporary schema grant restored within its transaction. Live rollback fixture selects an unused date to preserve an existing user bake plan.
 - **Validation:** Scoped restore/rehearsal and live merge pass. All 21 balances remain 30 donuts; $6,637.52 inventory matches GL; costs, sales and journals preserved. 113 JS/13 TS tests, build/typecheck/design lint and both-theme browser checks pass. Local shop/legacy, kit/report/MRP SQL checks pass; live Team 8-only rollback workflow checks pass. Source commit 406284e and successful Pages run 46767961438 verified; live inventory/settings show three shops.
 - **Design review:** Existing Glazed components and tokens retained; light/dark production, bake-plan and location screens reviewed. No new design exceptions.
-- **Follow-ups:** Retain ignored backup/proofs. No consolidation work remains; original checkout index conflicts and unrelated tooling changes remain preserved.
+- **Follow-ups:** Retain ignored backup/proofs. No consolidation work remains. Original workspace now includes the released source and passes typecheck; original index conflicts and unrelated tooling changes remain preserved.
 
 ### 2026-12-01: Add current Team 8 donut inventory (Codex)
 - **What:** Added 30 fresh donuts per flavor at each Team 8 shop: Provo 210, Orem 210, Salt Lake 210; 630 total through 21 completed batches and three transfers.
