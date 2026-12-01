@@ -4,36 +4,35 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**As of 2026-11-30.** Full release preparation is underway at the user's request, including all pending production/MRP, email signup, navigation wording and discount-code changes from origin/codex/discount-codes. Combined build, design lint, 113 JS tests, 13 TS tests and the full both-theme browser suite pass. Demo production/MRP/discount/checkout/isolation suites and 84 accounting/security assertions pass; the real migration rehearsal waited on an existing data import and timed out without changes. The complete source release is being committed; main publication remains pending real database migration.
-- Real Supabase has 30 migrations; demo has all 39, including six production migrations, two discount migrations and the forward catalog planning fix. Real deployment awaits completion of an existing data import.
-- Both databases are reachable through existing private database credentials; CLI access token is unavailable, but no CLI login is needed for SQL deployment.
-- Catalog fixture testing reproduced the timeout; materialized capacity/estimate boundaries reduce the full portal suite from a 120-second timeout to 5.4 seconds. Legacy security assertions/fixtures have been updated for existing tenant boundaries and customer-only signup rather than weakening database security.
-- Private historical backups remain in ignored .env.tenancy-backups/; fresh real/demo full-release backups are saved in .env.tenancy-backups/20261130-full-release/. Staff invitation SMTP remains deferred.
+**As of 2026-11-30.** The full pending release is integrated: production/MRP, managed discounts, email/username signup and navigation wording. Both real and demo Supabase projects now have all 39 migrations. Source commit 9f24eb7 is on release/all-pending-20261130; main publication is the remaining step.
+- Build, design lint, 113 JS tests, 13 TS tests and the full both-theme/mobile browser suite pass.
+- Hosted production/MRP/BOM/discount/access/customer/tenant-isolation rollback suites pass; post-deployment accounting/security checks pass (84 demo, 79 real; real has no seeded stock in the default business). Actual authenticated discount checkout verifies stock, COGS, balanced GL and atomic stale-rate rejection.
+- Catalog planning fix resolves fixture timeout: full portal suite is about 4 seconds on demo and 1.4 seconds on real; live demo catalog is 358ms. All six live demo roles and report/discount APIs pass.
+- Existing import completed without interruption. Verified private real/demo backups, including real-final.dump after the import, remain in ignored .env.tenancy-backups/20261130-full-release/. Registration remains enabled only on real; SMTP for staff invitations remains deferred.
 
 ## In-flight Work
-- Source integration and demo validation are complete. Commit and back up the full release on GitHub, then publish main after real migration and verification.
-- Existing real-database data-loading transaction blocks production schema updates; do not interrupt it. Complete real rehearsal/migration and post-deploy verification after it finishes; no blocking migration query remains queued.
+- Push the complete release to main, verify GitHub Pages publication and check the published assets.
+- No application implementation or Supabase rollout work remains for this release.
 
 ## Next Steps
-1. Finish database backups and rollback validation, then deploy required Supabase migrations.
-2. Commit all completed source/documentation changes, push main and verify Pages and live application endpoints.
-3. Retain private backups and safety stash. Owners configure their business; configure SMTP before staff invitations.
+1. Publish main and verify the GitHub Pages workflow and live site.
+2. Retain private backups and safety stash. Owners configure their business; configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- No input or additional deployment permission is needed for the authorized full release. Project due date remains unspecified.
+- No input or additional deployment permission is needed. The import question is resolved: it completed without intervention. Project due date remains unspecified.
 
 ## Recent Changes
-### 2026-11-30: Prepare full pending release (Codex)
-- **What:** Combined production/MRP, email signup, navigation punctuation and managed discounts for the requested full release.
+### 2026-11-30: Deploy full pending release (Codex)
+- **What:** Combined all pending production/MRP, email signup, navigation and discount changes; deployed required migrations to both Supabase projects.
 - **Why:** The user requested all changes pushed and published, including Supabase updates where needed.
-- **How:** Integrated discount features and combined tests; retained production/signup/supplier work. Modernized legacy security fixtures and added a forward catalog planning fix after reproducing the timeout.
+- **How:** Integrated discount features and combined tests; retained production/signup/supplier work. Modernized legacy security fixtures, made the registration gate fixture independent of hosted configuration, and added a forward catalog planning fix after reproducing the timeout.
 - **Files:** Pending application, migrations, verification suites, README, CONTRACT, PROGRESS and archive.
 - **Preferences learned:** Publish all completed pending changes together for this release.
 - **Correction sweep:** Preserved all existing changes and included the deferred discount feature; no backend reset or reseed.
-- **Rework:** Existing Supabase SQL credentials replace unavailable CLI login; obsolete tests are aligned with tenant isolation.
-- **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Demo production/MRP/BOM/discount/access/isolation and actual checkout GL/stock rollback checks pass; 84 accounting/security assertions pass. Deployed catalog suite passes in 4s; live catalog responds in 358ms. All six live demo roles and report/discount APIs pass. Real rehearsal rolled back after waiting on the existing import. Old pre-tenancy bootstrap suite is inapplicable; current registration is covered by business isolation.
+- **Rework:** Existing SQL credentials replace CLI login. Waited for an unrelated import; backup/rehearsal lock contention aborted the fresh backup, so final steps run sequentially. Obsolete tests are aligned with tenancy.
+- **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Real/demo production/MRP/BOM/discount/customer/access/isolation rollback checks pass; 84 demo and 79 real accounting/security checks pass. Actual cashier checkout verifies totals/stock/GL and stale-code rollback. All six live demo roles and updated APIs pass. All 39 migrations applied to both projects. Obsolete installation bootstrap suite is superseded by tenant registration coverage.
 - **Design review:** Shared Glazed components/tokens retained; documented Title Case exceptions include discount controls.
-- **Follow-ups:** Backups and demo deployment complete. Publish the full source release to GitHub; migrate real after its import completes, then publish/verify Pages.
+- **Follow-ups:** Supabase deployment complete; publish main and verify Pages. Private backups retained.
 
 ### 2026-11-30: Accept email addresses for customer signup (Codex)
 - **What:** Allow email or username signup with normalized email sign-in and updated field guidance.

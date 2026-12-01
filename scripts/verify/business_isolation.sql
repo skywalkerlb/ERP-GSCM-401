@@ -1,5 +1,7 @@
 -- Run after all migrations in an isolated migrated database. All fixtures roll back.
 begin;
+-- Exercise the closed gate regardless of the hosted registration setting.
+update public.platform_settings set business_registration_enabled=false where id;
 create temp table tenant_test_ids(k text primary key,v text);
 grant select on tenant_test_ids to authenticated,service_role;
 insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data) values
