@@ -667,6 +667,7 @@ try {
     const errors = []; const writes = [];
     const suggestionReads = [];
     let failSuggestions = true;
+    let manualDraft;
     page.on("pageerror", e => errors.push(e.message));
     const locations = [shops[0], shops[1], {...shops[0], id: 4, code: "SLC", name: "Salt Lake"}];
     const settings = { id: 1, produce_at_shops: true, business_name: "Glazed Team 8", default_tax_rate: .0725, ordering_cost_per_po: 45, holding_cost_rate_annual: .25, service_level_z: 1.65, usage_window_days: 90, review_period_days: 7, use_actual_lead_time: false, bake_buffer_pct: .08, day_old_markdown_pct: .5, score_w_ontime: .4, score_w_fill: .35, score_w_lead: .25, keep_threshold: 90, watch_threshold: 75, timezone: "America/Denver" };
@@ -683,7 +684,21 @@ try {
       else if (name === "bom_lines") result = parents.map(p => ({id: p.id, parent_item_id:p.id, component_item_id:6, qty_per:2}));
       else if (name === "item_costs") result = [{item_id:6,avg_cost:1}];
       else if (name === "v_item_availability") result = locations.map(l => ({item_id:6, location_id:l.id, on_hand_fresh:l.id===2?0:100, on_hand:l.id===2?0:100, available:l.id===2?0:100}));
-      else if (name === "suppliers") result = [{id:1,name:"Supplier",is_active:true}];
+      else if (name === "suppliers") result = [{id:1,name:"Supplier",is_active:true,quoted_lead_time_days:3}];
+      else if (name === "item_suppliers") result = [{item_id:component.id,supplier_id:1,unit_cost:1,pack_size:4}];
+      else if (name === "create_purchase_order") {
+        const body = req.postDataJSON();
+        writes.push({ name, body });
+        manualDraft = {
+          id: 81, po_number: "PO-00081", status: "draft", source: body.p_source,
+          supplier_id: body.p_supplier, ship_to_location_id: body.p_ship_to, created_on: "2026-12-01", total: 4,
+        };
+        result = manualDraft.id;
+      }
+      else if (name === "purchase_orders" && manualDraft) result = [manualDraft];
+      else if (name === "po_lines" && manualDraft && url.searchParams.get("po_id") === "eq.81") {
+        result = [{id:1,po_id:81,item_id:component.id,qty_ordered:4,qty_received:0,qty_cancelled:0,unit_cost:1}];
+      }
       else if (name === "create_production_order") { writes.push({name,body:req.postDataJSON()}); result=77; }
       else if (name === "production_orders" && url.searchParams.has('id')) result={id:77,mo_number:'MO-00077',status:'planned',item_id:1,location_id:2,qty_planned:12,due_date:'2027-01-01',items:parents[0],locations:{name:'Orem',code:'ORM'}};
       else if (name === "bake_plans") result={id:1,plan_no:'BP-00001',status:'draft',plan_date:url.searchParams.get('plan_date')?.replace('eq.','')};
@@ -702,7 +717,8 @@ try {
         if (failSuggestions) {
           return route.fulfill({ status: 503, headers, json: { message: "Suggestions temporarily unavailable" } });
         }
-        result = horizon === 3 ? [] : [replenishSuggestion];
+        if (horizon === 14) result = [{ ...replenishSuggestion, has_open_draft: true }];
+        else result = horizon === 3 ? [] : [replenishSuggestion];
       }
       else if (name === "auto_replenish_at_location") {writes.push({name,body:req.postDataJSON()});result=[];}
       else if (name === "transfers") result=[{id:1,trf_no:'TRF-00001',from_location_id:1,to_location_id:1,status:'completed',is_location_merge:true,created_at:'2026-11-30T12:00:00Z'}];
@@ -745,11 +761,15 @@ try {
     const draftButton = page.getByRole("button", { name: "Create draft POs", exact: true });
     const suggestionsTable = page.getByRole("table", { name: "Replenishment suggestions" });
     const emptySuggestions = page.getByText("Nothing needs ordering", { exact: true });
+    const manualButton = page.getByRole("button", { name: "New purchase order", exact: true });
+    const allDrafted = page.getByRole("status").filter({ hasText: "All suggested items are already on draft orders" });
     const retrySuggestions = page.getByRole("button", { name: "Try again", exact: true });
     async function assertSuggestionsError() {
       await page.getByText("Suggestions temporarily unavailable").waitFor();
       assert(await draftButton.isDisabled());
       assert(await page.getByLabel("MRP horizon").isEnabled());
+      assert(await manualButton.isEnabled());
+      assert.equal(await allDrafted.count(), 0);
       assert.equal(await page.getByText("Items to order", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("heading", { name: "How the numbers are worked out" }).count(), 0);
       assert.equal(await suggestionsTable.count(), 0);
@@ -764,9 +784,46 @@ try {
 
     await page.getByLabel("MRP horizon").selectOption("3");
     await emptySuggestions.waitFor();
+    await page.getByText(/No items qualify for automatic ordering/).waitFor();
     assert(await draftButton.isDisabled());
-    await page.getByLabel("MRP horizon").selectOption("7");
+    assert(await manualButton.isEnabled());
+    await page.screenshot({ path: `/private/tmp/glazed-replenish-manual-${theme}.png`, fullPage: true, animations: "disabled" });
+
+    await manualButton.click();
+    await page.waitForURL(appOrigin + "/purchasing/new");
+    const receivingShop = page.getByLabel("Ship to", { exact: true });
+    await receivingShop.locator("option:checked").filter({ hasText: "Orem" }).waitFor({ state: "attached" });
+    assert.equal(await receivingShop.inputValue(), "2");
+    await page.getByLabel("Supplier", { exact: true }).selectOption("1");
+    await page.getByLabel("Scan or search for an item", { exact: true }).fill(component.sku);
+    await page.getByRole("list", { name: "Matching items" }).getByRole("button", { name: /Bread flour/ }).click();
+    assert.equal(await page.getByLabel(`Quantity for ${component.name}`).inputValue(), "4");
+    await page.getByRole("button", { name: "Create draft", exact: true }).click();
+    await page.waitForURL(appOrigin + "/purchasing/81");
+    await page.getByRole("heading", { name: "PO-00081", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Send to supplier", exact: true }).waitFor();
+    assert.deepEqual(writes.at(-1), {
+      name: "create_purchase_order",
+      body: { p_supplier: 1, p_ship_to: 2, p_source: "manual", p_notes: null, p_lines: [{ item_id: component.id, qty: 4, unit_cost: 1 }] },
+    });
+
+    await page.goto(appOrigin + "/purchasing/replenish");
+    await page.getByLabel("MRP horizon").selectOption("14");
+    await allDrafted.waitFor();
+    await suggestionsTable.getByText("On a draft PO", { exact: true }).waitFor();
+    assert(await draftButton.isDisabled());
+    assert(await manualButton.isEnabled());
+    assert.equal(await emptySuggestions.count(), 0);
+    await page.screenshot({ path: `/private/tmp/glazed-replenish-drafts-${theme}.png`, fullPage: true, animations: "disabled" });
+    await allDrafted.getByRole("link", { name: "Purchasing", exact: true }).click();
+    await page.waitForURL(appOrigin + "/purchasing");
+    await page.getByRole("tab", { name: /^Draft/ }).click();
+    await page.getByText("PO-00081", { exact: true }).waitFor();
+
+    await page.goto(appOrigin + "/purchasing/replenish");
     await suggestionsTable.getByText(component.name).waitFor();
+    assert.equal(await allDrafted.count(), 0);
+    assert(await manualButton.isEnabled());
     await page.locator(".app-topbar").getByLabel("Location", { exact: true }).selectOption("1");
     await page.getByText(/purchase orders receive at Provo/).waitFor();
     await suggestionsTable.getByText(component.name).waitFor();
@@ -780,9 +837,10 @@ try {
       name: "auto_replenish_at_location", body: { ...replenishArgs, p_location_id: 1 },
     });
     await assertSuggestionsError();
-    assert(suggestionReads.some((args) => args.p_horizon_days === 3));
+    const requestedHorizons = new Set(suggestionReads.map((args) => args.p_horizon_days));
+    assert.deepEqual(requestedHorizons, new Set([7, 3, 14]));
     for (const args of suggestionReads) {
-      assert.deepEqual(args, { ...replenishArgs, p_horizon_days: args.p_horizon_days === 3 ? 3 : 7 });
+      assert.deepEqual(args, { ...replenishArgs, p_horizon_days: args.p_horizon_days });
     }
     await page.goto(appOrigin+'/inventory/transfers');
     await page.getByText(/Historical internal move/).waitFor();

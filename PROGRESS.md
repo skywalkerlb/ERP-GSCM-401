@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-- Auto-replenish now sends the company-wide suggestion request and uses the shop only for draft creation. Build, design lint, browser and local database rollback checks pass.
+- The company-wide Auto-replenish suggestion fix is live (Pages run 46771684232). Hosted Team 8 checks found no eligible automatic suggestions and confirmed a saved manual draft. The manual ordering option and both unavailable states passed frontend verification.
 **2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
 - All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
 - Scoped private backup contains 145,077 Team 8 rows and shared schema metadata, with no Auth records. Local rehearsal and live atomic merge passed; proofs remain in ignored .env.shop-production/. Other businesses and public demo were not consolidated.
@@ -12,17 +12,29 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Publish the Auto-replenish fix and verify the signed-in Team 8 page.
+- None.
 
 ## Next Steps
-1. Confirm Auto-replenish after GitHub Pages publishes.
+1. Verify the Auto-replenish frontend release in GitHub Pages.
 2. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
 3. Configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- None for Auto-replenish. The selected shop is the receiving destination for company-wide suggestions.
+- None for the Auto-replenish change.
 
 ## Recent Changes
+### 2026-12-01: Add manual ordering to Auto-replenish (Codex)
+- **What:** Added a New purchase order action and explained the empty and already-drafted suggestion states.
+- **Why:** Team 8 had zero eligible automatic suggestions and needed a way to choose items manually from the same screen.
+- **How:** Reused the existing purchasing routes, draft form and Glazed components. The draft form defaults to the selected shop in shop-production mode.
+- **Files:** Auto-replenish page, browser verification, README, PROGRESS and the November archive.
+- **Preferences learned:** Open the manual form from Auto-replenish when automatic ordering is unavailable. Recorded in README §8.5.
+- **Correction sweep:** Checked the existing manual entry points and both automatic draft RPC paths.
+- **Rework:** Built from the published source in an isolated checkout to preserve concurrent local edits.
+- **Validation:** Hosted read-only check confirmed zero eligible suggestions and an existing manual draft. Browser suite passed in both themes, including manual draft creation at Orem, the draft-list link, empty and error states, and both automatic draft RPCs. Build, typecheck, design lint, 113 JavaScript tests and whitespace checks passed.
+- **Design review:** Reviewed empty and already-drafted states in light and dark using the shared Glazed Button, Alert and EmptyState.
+- **Follow-ups:** Verify Pages publication.
+
 ### 2026-12-01: Restore Auto-replenish in shop production (Codex)
 - **What:** Fixed the company-wide suggestion request and displayed the retry state without an empty-stock message on failure.
 - **Why:** The Team 8 rollout added a location argument that the suggestion function does not accept.
@@ -129,17 +141,6 @@
 - **Rework:** Prepared an independent release from origin/main to preserve deferred discount deployment and unrelated local tooling.
 - **Validation:** Implementation build/typecheck/design lint, four focused calculation/window tests and full both-theme/mobile browser suite pass. Exact supplier-only release typecheck, build, design lint, four focused tests and full browser suite also pass. Shared tokens/components retained; Title Case is the documented exception.
 - **Follow-ups:** Push main and verify Pages. No database/schema changes are required; discount rollout remains deferred.
-
-### 2026-11-30: Publish per-receipt quantities independently (Codex)
-- **What:** Added QTY Recieved to PO Receipt history; each row sums only that receipt’s quantities using Glazed QtyCell with dozen conversion disabled.
-- **Why:** The user requested the receipt quantity display and asked to push it while deferring Supabase sign-in for about an hour.
-- **How:** Prepared an isolated release from origin/main containing only this column and its documentation. Discount changes and local tooling remain separate; no database migration is needed.
-- **Files:** src/features/purchasing/PurchaseOrderPage.tsx, README.md, PROGRESS.md and progress archive.
-- **Preferences learned:** Exact heading QTY Recieved (README §8.2; approved §8.1 exception).
-- **Correction sweep:** N/A
-- **Rework:** None
-- **Validation:** Exact receipt-only release typecheck, production build, design lint and whitespace checks pass. No tokens, layout styles or API behavior changed; both themes use shared DataTable/QtyCell styles.
-- **Follow-ups:** Verify main push and Pages publication. Discount rollout remains pending user sign-in; no Supabase mutation occurred.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

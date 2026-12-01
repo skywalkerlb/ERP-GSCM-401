@@ -91,13 +91,21 @@ export default function ReplenishPage() {
         breadcrumb={[{ label: 'Buy' }, { label: 'Purchasing', to: '/purchasing' }, { label: 'Auto-replenish' }]}
         subtitle="What to order now, why, and how much. One click turns it into draft purchase orders grouped by supplier."
         actions={
-          <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || !sugQ.isSuccess || orderable.length === 0 || production.loading || !production.defaultLocation}>
-            {run.isPending ? 'Creating' : 'Create draft POs'}
-          </Button>
+          <>
+            <Button variant="secondary" icon="plus" onClick={() => navigate('/purchasing/new')}>New purchase order</Button>
+            <Button variant="primary" icon="sparkles" onClick={() => run.mutate(undefined)} disabled={run.isPending || !sugQ.isSuccess || orderable.length === 0 || production.loading || !production.defaultLocation}>
+              {run.isPending ? 'Creating' : 'Create draft POs'}
+            </Button>
+          </>
         }
       />
       {production.atShops && <p className="gz-muted">Company-wide suggestions; purchase orders receive at {production.defaultLocation?.name ?? 'the selected shop'}. Change the shop in the location menu.</p>}
       {(sugQ.error || analysisQ.error) && <ErrorAlert error={sugQ.error ?? analysisQ.error} onRetry={() => { void sugQ.refetch(); void analysisQ.refetch(); }} />}
+      {sugQ.isSuccess && rows.length > 0 && orderable.length === 0 && (
+        <Alert tone="info" title="All suggested items are already on draft orders">
+          Open <Link className="gz-link" to="/purchasing">Purchasing</Link> and select the Draft tab to review them.
+        </Alert>
+      )}
 
       {created && (
         <Card
@@ -148,7 +156,7 @@ export default function ReplenishPage() {
           <DataTable<ReplenishSuggestion>
             aria-label="Replenishment suggestions" columns={columns} rows={rows} rowKey="item_id" loading={sugQ.isPending || itemsQ.isLoading}
             defaultSort={{ key: 'order_by', dir: 'asc' }}
-            empty={<EmptyState icon="checkCircle" title="Nothing needs ordering" description="There are no replenishment suggestions for the selected filters." />}
+            empty={<EmptyState icon="checkCircle" title="Nothing needs ordering" description="No items qualify for automatic ordering with the selected filters. Use New purchase order to choose items yourself." />}
           />
         )}
       </div>
