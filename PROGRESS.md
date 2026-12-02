@@ -1,6 +1,6 @@
 # PROGRESS.md: ERP Project (GSCM 401)
 
-> **Read this file, `README.md` and `design-system/DESIGN_SYSTEM.md` before any edit. Update this file after every edit.** Full rules: README.md §9.
+> **Read this file, `README.md` and `design-system/DESIGN_SYSTEM.md` before any edit. Update this file after every edit.** Full rules: README.md Â§9.
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
@@ -10,13 +10,14 @@
 **2026-12-02: Product photos are deployed to both Supabase projects and GitHub Pages.** GitHub Actions run 46786884298 succeeded for commit `1cd04b1`; the public site returns HTTP 200. Staff can upload and replace item photos; customer catalog cards and cart lines show them, with a placeholder when missing. Real and demo projects have migration `20261201000002_product_images`.
 
 - Product image storage and path updates are scoped to business membership and item. The public demo's shop-production prerequisite remains default-off.
-- Actual product photos still need to be uploaded by staff from Items → Details.
+- Actual product photos still need to be uploaded by staff from Items â†’ Details.
 **2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
 
 **2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
 
 - The company-wide Auto-replenish suggestion fix is live (Pages run 46771684232). Hosted Team 8 checks found no eligible automatic suggestions and confirmed a saved manual draft. The manual ordering option and both unavailable states passed frontend verification.
 **2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
+- The estimated-cost implementation is adapted locally to the latest GitHub main. It adds about $523,000 in labeled assumptions across Juneâ€“November; direct production labor and packaging affect gross margin, while retail payroll and overhead affect operating income. Costs post as paid expenses against cash; simulated supplier bills are paid within terms and overdue bills are caught up. Nothing has been pushed, deployed or applied to hosted data.
 - All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
 - Scoped private backup contains 145,077 Team 8 rows and shared schema metadata, with no Auth records. Local rehearsal and live atomic merge passed; proofs remain in ignored .env.shop-production/. Other businesses and public demo were not consolidated.
 - Both projects now have 41 migrations through product photos; optional shop production remains off by default in the demo. Team 8's shop-production setting is enabled only for its real business. Manufactured kits, reports, MRP, discounts, registration and tenant boundaries are preserved.
@@ -24,24 +25,38 @@
 
 ## In-flight Work
 - Verify product photo upload/display and customer signup on the published site.
+- Keep the estimated-cost migration and Team 8 posting local until the user requests online deployment.
 
 ## Next Steps
 1. Verify product photo upload/display and complete the outstanding customer signup smoke on GitHub Pages.
-2. Check the user’s exact Team 8 order details if provided; the refresh fix is published and verified, while actual demand/stock counts remain uninspected.
-3. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
-4. Configure SMTP before staff invitations.
+2. Check the userâ€™s exact Team 8 order details if provided; the refresh fix is published and verified, while actual demand/stock counts remain uninspected.
+3. Review the local Team 8 cost assumptions, overdue-bill catch-up and rollback scripts before deciding whether to deploy later.
+4. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
+5. Configure SMTP before staff invitations.
 
 ## Open Questions for the User
 - Awaiting the tested Team 8 sales-order number, item, quantity and pickup date; no authenticated live order diagnosis is claimed.
 - The Supabase response for the original failed customer signup is unavailable.
 
 ## Recent Changes
+### 2026-12-01: Adapt estimated costs and payables to current GitHub main (Codex)
+- **What:** Rebased the local cost-account migration and Team 8 historical finance scripts on teammate changes through `2abdec2`, giving the migration the next unused version after product photos. Added term-based ACH settlements for simulated supplier bills, a catch-up for currently overdue invoices and a data rollback script.
+- **Why:** The user requested a fresh pull and local-only adaptation while teammates' updates are preserved.
+- **How:** Kept current auth, MRP, item-photo, and replenishment work. Estimated overhead is paid from cash; supplier bills are paid five days after 30-day terms, while not-yet-due bills remain open. Catch-up uses the normal AP payment RPC and tags its journal rows for precise reversal.
+- **Files:** Cost-account migration, Team 8 estimated-cost, day-simulation, overdue-bill and undo scripts, README, ARCHITECTURE, CONTRACT, PROGRESS and November archive.
+- **Preferences learned:** Keep this cost work local until the user requests online deployment.
+- **Correction sweep:** The Sales report and P&L continue to include direct production labor and packaging consistently.
+- **Rework:** Git autostash found documentation conflicts and a migration timestamp collision with the incoming product-photo migration; resolved using the latest branch docs and a new migration version. Finance changes stay limited to Team 8's simulated suppliers and costs.
+- **Validation:** Fast-forwarded local main from `21a79b2` to `2abdec2`. Manually reviewed payment timing, overdue-only catch-up, cash/AP journal entries, simulation scope and tagged rollback; removed a duplicate variable declaration found in final review. No tests or hosted writes performed.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Review the local estimate and payment assumptions before any later deployment.
+
 ### 2026-12-01: Refresh material plans after local selling changes (Codex)
 - **What:** Added immediate local MRP refresh after successful sales-order creation, fulfillment and cancellation.
 - **Why:** User sees no material-plan change while testing Team 8 sales orders.
 - **How:** Include the whole MRP query domain in the shared successful-selling invalidation; retain existing SQL demand and production consumption rules.
 - **Files:** Shared selling API, focused MRP browser verification, README, PROGRESS and November archive.
-- **Preferences learned:** Successful order changes must refresh the plan without depending on a live socket; recorded in README §8.5.
+- **Preferences learned:** Successful order changes must refresh the plan without depending on a live socket; recorded in README Â§8.5.
 - **Correction sweep:** Reviewed all helper callers (POS, sales-order create/fulfill/cancel/close and returns), customer checkout and the existing Realtime topic map.
 - **Rework:** Earlier guidance checks used fixed server fixtures and did not exercise an actual order round trip with cached MRP. The new regression exercises that round trip and fails with the old helper.
 - **Validation:** Old helper fails after actual mocked order placement. Patched helper passes all 18 focused scenarios: create/fulfill/cancel and fresh drivers in both themes with Websockets blocked, no cache expiry/polling and no document reload. Production build/typecheck, design lint, 114 JS/13 TS tests and full both-theme browser suite pass. SQL source audit confirms existing demand/consumption rules; no backend migration or live data changes. Pages run 46789410696 succeeded and the served selling API includes the corrected invalidation.
@@ -57,15 +72,15 @@
 - **Correction sweep:** Preserved concurrent GitHub MRP and customer signup improvements during rebase.
 - **Rework:** Resolved README/PROGRESS conflicts by retaining both feature and incoming release documentation.
 - **Validation:** Push succeeded; Pages run 46786884298 completed successfully; public site returned HTTP 200. Supabase migration histories were previously confirmed on both projects. No local tests run for this deployment.
-- **Design review:** Glazed components and tokens retained; Title Case photo labels use the approved `ds-exception:` documented in README §8.1. No other deviations.
-- **Follow-ups:** Upload the shop's actual product images in Items → Details; verify the live photo and customer signup flows.
+- **Design review:** Glazed components and tokens retained; Title Case photo labels use the approved `ds-exception:` documented in README Â§8.1. No other deviations.
+- **Follow-ups:** Upload the shop's actual product images in Items â†’ Details; verify the live photo and customer signup flows.
 
 ### 2026-12-01: Clarify automatic material plans and blocked purchasing (Codex)
 - **What:** Added demand-specific empty states, visible disabled-action reasons, New Sales Order and Manual Purchase Order links.
 - **Why:** Team 8 showed no planned orders and the user could not find how to create them.
 - **How:** Explain automatic shortage generation using existing demand data; retry failed receiving settings and require a valid destination for its production mode.
 - **Files:** MrpPage, useProductionLocations, focused MRP browser checks, README, PROGRESS and November archive.
-- **Preferences learned:** Material planning must explain source inputs and disabled creation; recorded in README §8.5.
+- **Preferences learned:** Material planning must explain source inputs and disabled creation; recorded in README Â§8.5.
 - **Correction sweep:** Reviewed the bulk and per-row MRP actions, empty/filter/error states and existing purchasing inputs; no artificial sales or stock changes.
 - **Rework:** Installed missing seed-test dependencies. Visual review found the empty table clipped guidance on mobile; moved the message outside the scrolling table and gave the horizon selector its own row. No database migration indicated by the SQL audit.
 - **Validation:** Production build/typecheck, design lint, 114 JS and 13 TS tests, full both-theme browser suite and all 16 focused MRP/theme scenarios under the Pages prefix pass. Focused checks verify demand/covered/error states, source navigation, exact shop/central bulk RPCs, forecast blocking and settings retry. No live business writes. Pages run 46785432230 succeeded; public HTTP 200 and new MRP guidance verified in the served bundle.
@@ -93,7 +108,7 @@
 - **Correction sweep:** N/A.
 - **Rework:** None.
 - **Validation:** Production migration applied; demo migrations 20261201000001 (default-off prerequisite) and 20261201000002 applied. Remote migration histories confirmed. `sh scripts/check-design.sh --all` passed; no tests were run locally.
-- **Design review:** Glazed Button/Alert and token-based surfaces, borders and radii; tokens work in both themes. Title Case photo labels follow the user preference, marked `ds-exception:` and logged in README §8.1. No other deviations.
+- **Design review:** Glazed Button/Alert and token-based surfaces, borders and radii; tokens work in both themes. Title Case photo labels follow the user preference, marked `ds-exception:` and logged in README Â§8.1. No other deviations.
 - **Follow-ups:** Push frontend changes to GitHub main and verify Pages.
 
 ### 2026-12-01: Add manual ordering to Auto-replenish (Codex)
@@ -101,7 +116,7 @@
 - **Why:** Team 8 had zero eligible automatic suggestions and needed a way to choose items manually from the same screen.
 - **How:** Reused the existing purchasing routes, draft form and Glazed components. The draft form defaults to the selected shop in shop-production mode.
 - **Files:** Auto-replenish page, browser verification, README, PROGRESS and the November archive.
-- **Preferences learned:** Open the manual form from Auto-replenish when automatic ordering is unavailable. Recorded in README §8.5.
+- **Preferences learned:** Open the manual form from Auto-replenish when automatic ordering is unavailable. Recorded in README Â§8.5.
 - **Correction sweep:** Checked the existing manual entry points and both automatic draft RPC paths.
 - **Rework:** Built from the published source in an isolated checkout to preserve concurrent local edits.
 - **Validation:** Hosted read-only check confirmed zero eligible suggestions and an existing manual draft. Browser suite passed in both themes, including manual draft creation at Orem, the draft-list link, empty and error states, and both automatic draft RPCs. Build, typecheck, design lint, 113 JavaScript tests and whitespace checks passed.
@@ -125,7 +140,7 @@
 - **Why:** User wants three city locations throughout Team 8 and permits additional shops when needed.
 - **How:** Optional per-business production mode, per-shop bake plans/ingredient checks/receiving, scoped backup and atomic FK remapping with exact stock/cost/sales/accounting assertions. Historical internal transfers remain audit records.
 - **Files:** Shop-production migration, Team 8 admin tooling, affected workflows, browser/SQL tests, README, CONTRACT, archive and PROGRESS.
-- **Preferences learned:** Team 8 only; merge history; no separate kitchens; allow additional shops. Recorded in README §8.5.
+- **Preferences learned:** Team 8 only; merge history; no separate kitchens; allow additional shops. Recorded in README Â§8.5.
 - **Correction sweep:** Production, forecast, purchasing, MRP, receiving, inventory, transfers, settings and current documentation follow shop production for Team 8; other businesses retain configured workflows.
 - **Rework:** Automatic review rejected a broad backup; used only Team 8 rows and shared metadata, no Auth records. Integrated the newer kit/report/discount release. Hosted migration ownership assignment uses a temporary schema grant restored within its transaction. Live rollback fixture selects an unused date to preserve an existing user bake plan.
 - **Validation:** Scoped restore/rehearsal and live merge pass. All 21 balances remain 30 donuts; $6,637.52 inventory matches GL; costs, sales and journals preserved. 113 JS/13 TS tests, build/typecheck/design lint and both-theme browser checks pass. Local shop/legacy, kit/report/MRP SQL checks pass; live Team 8-only rollback workflow checks pass. Source commit 406284e and successful Pages run 46767961438 verified; live inventory/settings show three shops.
@@ -137,24 +152,14 @@
 - **Why:** User requested current finished inventory after the historical closing waste cleared donuts.
 - **How:** Scoped atomic SQL, rollback rehearsal by default, run marker, component consumption, per-shop delta checks, balanced journals and restored temporary permission inheritance.
 - **Files:** scripts/admin/team8-donut-stock.sql, team8-import.mjs, README and PROGRESS; private operation proofs.
-- **Preferences learned:** One-time current stock of 30 per flavor in Provo/Orem/Salt Lake; recorded in README §8.5.
+- **Preferences learned:** One-time current stock of 30 per flavor in Provo/Orem/Salt Lake; recorded in README Â§8.5.
 - **Correction sweep:** Historical verifier now checks the historical closing ledger instead of requiring current finished balances to remain zero; historical closing records stay intact.
 - **Rework:** Reuse the previously verified temporary Auth-access workaround, revoked before commit.
 - **Validation:** Preflight zero balances; full rollback rehearsal and atomic live commit passed. Independent post-commit check confirms all 21 shop/flavor balances at 30, zero ledger mismatches and temporary membership removed. Journals balanced and other-business inventory preserved in transaction. Syntax/whitespace checks pass. No UI changes or design exceptions.
 - **Follow-ups:** None for this addition. Existing hosted executor permission repair remains separate work; no history replay or permanent permission changes.
 
-### 2026-11-30: Populate Team 8 production catalog and six-month history (Codex)
-- **What:** Imported 18 ingredients, seven donuts/recipes, four drinks, Provo/Orem/Salt Lake shops and linked kitchens; 157 trading days per shop of connected purchasing, production, transfers, sales and closing waste.
-- **Why:** User approved estimated master data/opening stock and six months of simulated history at 700 donuts plus 100 drinks per shop per open day.
-- **How:** Private consistent 51-table/105-function backup restored locally; final-source replay and idempotency passed. Additive business-scoped RPC import committed atomically; manifest records 144,470 changes. Refreshed database statistics after bulk load.
-- **Files:** scripts/admin/team8-import.mjs, team8-day.sql, README, PROGRESS and archive; ignored backup/manifests/proofs.
-- **Preferences learned:** Monday–Saturday 6 AM–2 PM America/Denver, blank street addresses, approved prices/recipes; simulation exception recorded in README §8.5.
-- **Correction sweep:** Replaced earlier volume assumptions throughout the catalog/history generator and recorded the final values centrally.
-- **Rework:** Production requires kitchens. Live attempts rolled back on missing Auth schema access; final rehearsal reproduced drift and proved temporary permission inheritance is fully revoked before commit. Existing access defect remains. Preserved prior conflicted handoff verbatim before consolidating PROGRESS.
-- **Validation:** 329,700 donuts/47,100 drinks; exact daily counts; no negative stock, unbalanced journals, ledger/cost discrepancies or leftover donuts. Other-business fingerprints preserved. Follow-up 51-table comparison preserved original business/account records except concurrent Auth updated_at changes. Typecheck, syntax, calendar/catalog checks and whitespace checks pass. Completion documentation rechecked after the final README update; no further production writes.
-- **Design review:** No UI changes or design exceptions. Verified live Items (29), Inventory ($6,637.52 matching GL), Dashboard, Production (3,297 completed), Sales and Reports in signed-in Team 8 session. Slow initial loading resolved in a clean session after statistics refresh.
-- **Follow-ups:** Existing executor permission repair; measured recipes/addresses; simulated AP remains unpaid. Import and live verification complete. An initial assertion printed excess account metadata; later comparisons keep values private and report field names only.
 
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
+

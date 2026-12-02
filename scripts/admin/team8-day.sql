@@ -1,6 +1,6 @@
 -- Session-local helper: a day's RPC calls run together without thousands of network round trips.
 create or replace function pg_temp.team8_day(p jsonb, d date) returns void language plpgsql as $$
-declare loc jsonb; typ text; target bigint; supplier bigint; item jsonb; f jsonb;
+declare loc jsonb; typ text; target bigint; supplier bigint; item jsonb; f jsonb; bill record;
  lines jsonb; transfer_lines jsonb; sale_items jsonb; waste_items jsonb;
  q numeric; goal numeric; qty numeric; po bigint; mo bigint;
 begin
@@ -36,4 +36,17 @@ begin
   perform complete_sale((loc->>'shop')::bigint,sale_items,null,'{"method":"card"}',null,'history_batch',200,_ts_on(d,'13:45'));
   perform log_waste((loc->>'shop')::bigint,waste_items,p->>'run',_ts_on(d,'14:00'));
  end loop;
+ -- Simulated supplier bills are paid by ACH five days after their 30-day terms.
+ -- Only bills from this Team 8 import's suppliers are eligible.
+ for bill in
+  select b.id,b.amount-b.amount_paid as balance
+    from ap_bills b join suppliers s on s.id=b.supplier_id
+   where b.business_id=_active_business_id() and s.notes=p->>'run'
+     and s.code in ('T8-ING','T8-BEV') and b.status='open'
+     and b.due_date<=d-5 and b.amount>b.amount_paid
+   order by b.due_date,b.id
+ loop
+  perform record_ap_payment(bill.id,bill.balance,d,'ach',_ts_on(d,'14:15'));
+ end loop;
 end $$;
+
