@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-01: Local selling changes now invalidate the material plan.** Added MRP to the shared selling invalidation helper, refreshing cached weekly requirements and order drivers after successful create/fulfill/cancel without waiting for Realtime or fallback polling. SQL audit confirms placed donut orders create recipe demand, fulfilled orders leave it, and ingredients are issued during production. Old-code browser reproduction and patched order lifecycle pass in both themes; build, design lint, 114 JS/13 TS tests and full browser suite pass. Frontend publication pending. No live business records changed.
+**2026-12-01: Local selling changes now invalidate the material plan.** Added MRP to the shared selling invalidation helper, refreshing cached weekly requirements and order drivers after successful create/fulfill/cancel without waiting for Realtime or fallback polling. SQL audit confirms placed donut orders create recipe demand, fulfilled orders leave it, and ingredients are issued during production. Old-code browser reproduction and patched order lifecycle pass in both themes; build, design lint, 114 JS/13 TS tests and full browser suite pass. Commit a3271e5 is live on GitHub Pages: run 46789410696 succeeded; HTTP 200 and the referenced selling API include MRP invalidation. No live business records changed.
 
 **2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Source ad4ea57 is live on GitHub Pages (successful run 46785432230); HTTP 200 and the published MRP bundle include all new guidance.
 **2026-12-02: Product photos are deployed to both Supabase projects and GitHub Pages.** GitHub Actions run 46786884298 succeeded for commit `1cd04b1`; the public site returns HTTP 200. Staff can upload and replace item photos; customer catalog cards and cart lines show them, with a placeholder when missing. Real and demo projects have migration `20261201000002_product_images`.
@@ -23,12 +23,11 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Verified local MRP refresh fix is awaiting frontend publication.
 - Verify product photo upload/display and customer signup on the published site.
 
 ## Next Steps
 1. Verify product photo upload/display and complete the outstanding customer signup smoke on GitHub Pages.
-2. Publish the verified refresh fix and verify the served frontend. Check the user’s exact Team 8 order if provided.
+2. Check the user’s exact Team 8 order details if provided; the refresh fix is published and verified, while actual demand/stock counts remain uninspected.
 3. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
 4. Configure SMTP before staff invitations.
 
@@ -45,9 +44,9 @@
 - **Preferences learned:** Successful order changes must refresh the plan without depending on a live socket; recorded in README §8.5.
 - **Correction sweep:** Reviewed all helper callers (POS, sales-order create/fulfill/cancel/close and returns), customer checkout and the existing Realtime topic map.
 - **Rework:** Earlier guidance checks used fixed server fixtures and did not exercise an actual order round trip with cached MRP. The new regression exercises that round trip and fails with the old helper.
-- **Validation:** Old helper fails after actual mocked order placement. Patched helper passes all 18 focused scenarios: create/fulfill/cancel and fresh drivers in both themes with Websockets blocked, no cache expiry/polling and no document reload. Production build/typecheck, design lint, 114 JS/13 TS tests and full both-theme browser suite pass. SQL source audit confirms existing demand/consumption rules; no backend migration or live data changes.
+- **Validation:** Old helper fails after actual mocked order placement. Patched helper passes all 18 focused scenarios: create/fulfill/cancel and fresh drivers in both themes with Websockets blocked, no cache expiry/polling and no document reload. Production build/typecheck, design lint, 114 JS/13 TS tests and full both-theme browser suite pass. SQL source audit confirms existing demand/consumption rules; no backend migration or live data changes. Pages run 46789410696 succeeded and the served selling API includes the corrected invalidation.
 - **Design review:** No UI or theme changes; existing components and tokens retained.
-- **Follow-ups:** Publish frontend and verify live assets. Await exact Team 8 order details.
+- **Follow-ups:** Release complete. Await exact Team 8 order details for any remaining data-specific diagnosis.
 
 ### 2026-12-02: Publish product photos to GitHub Pages (Codex)
 - **What:** Pushed commit `1cd04b1` with customer-facing product photos and published it to GitHub Pages.
