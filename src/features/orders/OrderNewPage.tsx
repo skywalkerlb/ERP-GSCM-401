@@ -5,8 +5,9 @@ import { Alert, Button, Card, DataTable, EmptyState, MoneyCell, PageHeader, Sele
 import { Icon } from '@/components/Icon';
 import { CustomerPicker } from '@/features/pos/CustomerPicker';
 import { QtyStepper } from '@/features/pos/QtyStepper';
-import { invalidateSelling, useAvailability, useSellableItems, useSellSettings, type SellableItem } from '@/features/pos/api';
+import { invalidateSelling, useAvailability, useCheckoutStock, useSellableItems, useSellSettings, type SellableItem } from '@/features/pos/api';
 import { computeTotals } from '@/features/pos/calc';
+import { checkoutShortages, checkoutStockKey, unitsInStock } from '@/features/pos/stock';
 import { zonedIso } from '@/features/sales/time';
 import { useSelectedLocation } from '@/hooks/useLocations';
 import { businessDate, formatDate, formatMoney, formatNumber, formatPct } from '@/lib/format';
@@ -47,6 +48,10 @@ export default function OrderNewPage() {
 
   const shop = shops.find((s) => s.id === shopId) ?? null;
   const availQ = useAvailability(shopId);
+  const stockQ = useCheckoutStock(shopId);
+  const shortages = stockQ.data ? checkoutShortages(
+    stockQ.data, lines.map((line) => ({ item_id: line.item.id, qty: line.qty, condition: 'fresh' })), 'unreserved',
+  ) : new Set<string>();
   const items = useMemo(() => itemsQ.data ?? [], [itemsQ.data]);
   const taxRate = Number(shop?.tax_rate ?? settingsQ.data?.default_tax_rate ?? 0);
   const totals = computeTotals(lines.map((l) => ({ qty: l.qty, unitPrice: l.item.list_price, discountPct: 0 })), null, taxRate);
@@ -96,15 +101,16 @@ export default function OrderNewPage() {
       header: 'At this shop now',
       render: (l) => {
         const av = availQ.data?.get(l.item.id);
-        if (!av) return <span className="gz-muted">—</span>;
-        const onHand = Number(av.on_hand);
-        return l.qty > onHand ? (
+        if (!stockQ.data) return <span className="gz-muted">—</span>;
+        const available = unitsInStock(stockQ.data, l.item.id, 'fresh', 'unreserved');
+        return shortages.has(checkoutStockKey(l.item.id, 'fresh')) ? (
           <span className="ord-warn text-body-sm">
             <Icon name="alert" size={16} />
-            {formatNumber(onHand)} on hand, ready by {formatDate(av.est_available_date)}
+            {l.qty > available ? `${formatNumber(available)} fresh available` : 'Shared stock is short'}
+            {av && `, more estimated ${formatDate(av.est_available_date)}`}
           </span>
         ) : (
-          <span className="gz-muted text-body-sm">{formatNumber(onHand)} on hand</span>
+          <span className="gz-muted text-body-sm">{formatNumber(available)} fresh available</span>
         );
       },
     },

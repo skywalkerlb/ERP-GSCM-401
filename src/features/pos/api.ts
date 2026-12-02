@@ -1,8 +1,9 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { views } from '@/lib/rpc';
+import { rpc, views } from '@/lib/rpc';
 import { queryKeys } from '@/lib/queryKeys';
-import type { ItemAvailability, ItemType, Sale, StockCondition, Uom } from '@/types/domain';
+import type { CheckoutStockRow, ItemAvailability, ItemType, Sale, StockCondition, Uom } from '@/types/domain';
+import { checkoutStockKey } from './stock';
 
 /** Throws the database's message so the UI can show it. */
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -92,15 +93,26 @@ export function useCustomerOptions() {
   });
 }
 
-/** Stock the item has in the given condition: donuts track fresh and day-old apart, everything else is one pile. */
-export function stockFor(av: ItemAvailability | undefined, item: { item_type: ItemType }, condition: StockCondition): number {
-  if (!av) return 0;
-  if (item.item_type !== 'finished') return Number(av.on_hand);
-  return Number(condition === 'fresh' ? av.on_hand_fresh : av.on_hand_day_old);
+export function useCheckoutStock(locationId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.inventory.scope('checkout', { locationId }),
+    enabled: locationId !== null,
+    queryFn: async () => {
+      const rows = await rpc.getCheckoutStock(locationId as number);
+      const byLine = new Map<string, CheckoutStockRow[]>();
+      for (const row of rows) {
+        const key = checkoutStockKey(row.item_id, row.condition);
+        const components = byLine.get(key) ?? [];
+        components.push(row);
+        byLine.set(key, components);
+      }
+      return byLine;
+    },
+  });
 }
 
 export interface SaleDetail extends Sale {
-  locations: { name: string; address: string | null; code: string } | null;
+  locations: { name: string; address: string | null; code: string; tax_rate: number } | null;
   customers: { name: string } | null;
   sale_lines: Array<{
     id: number;
@@ -116,7 +128,7 @@ export interface SaleDetail extends Sale {
 }
 
 const SALE_SELECT =
-  '*, locations(name, address, code), customers(name), sale_lines(id, item_id, condition, qty, unit_price, discount_amt, line_net, qty_returned, items(name, sku))';
+  '*, locations(name, address, code, tax_rate), customers(name), sale_lines(id, item_id, condition, qty, unit_price, discount_amt, line_net, qty_returned, items(name, sku))';
 
 function normalizeSale(row: SaleDetail): SaleDetail {
   const n = (v: unknown) => Number(v ?? 0);
@@ -178,6 +190,8 @@ export function invalidateSelling(qc: QueryClient): void {
     queryKeys.catalog.all,
     queryKeys.finance.all,
     queryKeys.reports.all,
+    queryKeys.freshness.all,
+    queryKeys.bakeplan.all,
   ]) {
     void qc.invalidateQueries({ queryKey: key });
   }

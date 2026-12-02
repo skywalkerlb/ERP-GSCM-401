@@ -100,7 +100,7 @@ export default function ReturnsPage() {
   const saleNet = round2((sale?.subtotal ?? 0) - (sale?.discount_total ?? 0));
   const refundTax = saleNet > 0 && sale ? round2((sale.tax_total * refundNet) / saleNet) : 0;
   const refundTotal = round2(refundNet + refundTax);
-  const exchangeTotals = computeTotals(exchange.map((x) => ({ qty: x.qty, unitPrice: x.item.list_price, discountPct: 0 })), null, sale?.tax_rate ?? 0);
+  const exchangeTotals = computeTotals(exchange.map((x) => ({ qty: x.qty, unitPrice: x.item.list_price, discountPct: 0 })), null, Number(sale?.locations?.tax_rate ?? 0));
   const netDue = mode === 'exchange' ? round2(exchangeTotals.total - refundTotal) : -refundTotal;
 
   const submit = useMutation({
@@ -447,7 +447,7 @@ export default function ReturnsPage() {
                         <dd>{formatMoney(refundNet)}</dd>
                       </div>
                       <div>
-                        <dt>Tax back ({formatPct(sale.tax_rate, 2)})</dt>
+                        <dt>{sale.tax_exemption_reason ? 'Tax exempt' : `Tax back (${formatPct(sale.tax_rate, 2)})`}</dt>
                         <dd>{formatMoney(refundTax)}</dd>
                       </div>
                       <div className={mode === 'return' ? 'is-total' : undefined}>

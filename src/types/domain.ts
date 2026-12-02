@@ -131,7 +131,7 @@ export interface Sale {
   customer_id: number | null; channel: SaleChannel; ticket_count: number;
   /** gross, before discounts */ subtotal: number; discount_total: number; tax_rate: number; tax_total: number; total: number;
   payment_method: PaymentMethod; tendered: number; change_due: number; sales_order_id: number | null;
-  exchange_return_id: number | null;
+  exchange_return_id: number | null; tax_exemption_reason: string | null;
 }
 export interface SaleLine {
   id: number; sale_id: number; item_id: number; condition: StockCondition; qty: number; unit_price: number;
@@ -348,8 +348,13 @@ export interface Payment { method: PaymentMethod; tendered?: number }
 export interface CompleteSaleParams extends WithAt {
   location_id: number; lines: SaleLineInput[]; order_discount?: OrderDiscount | null; payment?: Payment;
   customer_id?: number | null;
+  tax_exemption_reason?: string;
   /** 'history_batch' is honored for admin sessions only */ channel?: 'pos' | 'history_batch';
   /** only used with channel history_batch */ ticket_count?: number;
+}
+export interface CheckoutStockRow {
+  item_id: number; stock_item_id: number; condition: StockCondition;
+  qty_per: number; on_hand: number; unreserved: number;
 }
 export interface CompleteSaleResult {
   sale_id: number; receipt_no: string; subtotal: number; discount_total: number; tax_total: number; total: number; change_due: number;
@@ -429,7 +434,7 @@ export interface StartBakeDayResult { plan_id: number; orders_completed: number;
 
 /** Roles that may call each RPC (manager is always allowed). Used by the UI to hide actions. */
 export const RPC_ROLES = {
-  complete_sale: ['cashier'], process_return: ['cashier'], create_customer: ['cashier'],
+  complete_sale: ['cashier'], get_checkout_stock: ['cashier'], process_return: ['cashier'], create_customer: ['cashier'],
   create_sales_order: ['cashier'], fulfill_sales_order: ['cashier'], close_sales_order: ['cashier'],
   cancel_sales_order: ['cashier', 'customer'], place_pickup_order: ['customer'],
   create_transfer: ['cashier', 'baker'], complete_transfer: ['cashier', 'baker'], cancel_transfer: ['cashier', 'baker'],

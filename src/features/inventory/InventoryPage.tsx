@@ -102,8 +102,8 @@ export default function InventoryPage() {
       const earliest = (d: string[]) => (d.length ? [...d].sort()[0]! : null);
       row.est = earliest(shortDates) ?? (row.onHand <= 0 ? earliest(arrivalDates) : null);
       row.value = valueByItem.get(row.item_id) ?? 0;
-      // Low stock is judged on company-wide stock, because reorder points are company-wide.
-      row.state = companyOnHand <= 0 ? 'out' : row.reorder_point > 0 && companyOnHand <= row.reorder_point ? 'low' : 'ok';
+      // Stockouts follow the selected location. Reorder points apply company-wide.
+      row.state = row.onHand <= 0 ? 'out' : row.reorder_point > 0 && companyOnHand <= row.reorder_point ? 'low' : 'ok';
     }
     return [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [avail.data, valuation.data, locationId]);

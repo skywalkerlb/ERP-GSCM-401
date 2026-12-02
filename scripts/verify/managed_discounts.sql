@@ -162,7 +162,7 @@ begin
   -- Definer routines must never inherit postgres's RLS bypass.
   foreach q in array array['public.save_discount_code(jsonb,uuid)','public.resolve_discount_code(text)',
     'public._seed_business_discount_codes()','public._pos_code_discount(jsonb,jsonb)',
-    'public.complete_sale(bigint,jsonb,jsonb,jsonb,bigint,text,integer,timestamptz)'] loop
+    'public.complete_sale(bigint,jsonb,jsonb,jsonb,bigint,text,integer,timestamptz,text)'] loop
     if (select pg_get_userbyid(proowner) from pg_proc where oid=q::regprocedure)<>'glazed_executor' then
       raise exception 'Unsafe routine owner: %',q;
     end if;
@@ -172,7 +172,7 @@ begin
     or exists(select 1 from pg_roles where rolname='glazed_executor' and (rolsuper or rolbypassrls or rolcanlogin)) then
     raise exception 'Excess routine/executor privileges';
   end if;
-  if (select pg_get_functiondef('public.complete_sale(bigint,jsonb,jsonb,jsonb,bigint,text,integer,timestamptz)'::regprocedure)) not like '%_pos_code_discount%' then
+  if (select pg_get_functiondef('public.complete_sale(bigint,jsonb,jsonb,jsonb,bigint,text,integer,timestamptz,text)'::regprocedure)) not like '%_pos_code_discount%' then
     raise exception 'complete_sale no longer validates managed codes';
   end if;
   raise notice 'PASS: managed discounts roles, tenants, seeds, validation, authoritative rate, stacking and ownership';

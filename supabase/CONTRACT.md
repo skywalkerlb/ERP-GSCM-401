@@ -11,7 +11,7 @@ Typed wrappers: `src/lib/rpc.ts` (`rpc.*`, `views.*`, `reports.*`) and `src/type
 
 **Names and signatures are the same as ARCHITECTURE section 2 unless listed here.**
 
-1. **Extra trailing params.** Every posting RPC has a trailing `p_at timestamptz default null` (see 1.2). Others added at the end, all optional: `complete_sale(p_channel, p_ticket_count)`, `place_pickup_order(p_notes)`, `create_purchase_order(p_notes, p_source)`, `create_production_order(p_location_id, p_bake_plan_id)`, `create_transfer(p_bake_plan_id)`, `record_expense(p_location_id)`, `post_adjustment(p_note)`, `log_waste(p_note)`, `receive_purchase_order(... p_lines default null = receive everything open)`.
+1. **Extra trailing params.** Every posting RPC accepts `p_at timestamptz default null` (see 1.2). Others added at the end, all optional: `complete_sale(p_channel, p_ticket_count, p_tax_exemption_reason)`, `place_pickup_order(p_notes)`, `create_purchase_order(p_notes, p_source)`, `create_production_order(p_location_id, p_bake_plan_id)`, `create_transfer(p_bake_plan_id)`, `record_expense(p_location_id)`, `post_adjustment(p_note)`, `log_waste(p_note)`, `receive_purchase_order(... p_lines default null = receive everything open)`.
 2. **`p_payment` default.** In PostgreSQL a parameter after a defaulted one must also have a default, so `complete_sale(p_location_id, p_lines, p_order_discount default null, p_payment default '{"method":"card"}', ...)`.
 3. **New RPCs** (not in section 2): `create_customer`, `get_my_orders`, `cancel_transfer`, `cancel_production_order`, `update_bake_plan_line`, `start_bake_day`, `replenish_suggestions` (read-only), `set_item_product_image`, `_post_opening` and `_reset_demo_data` (admin only).
 4. **Product photos:** `items.image_path` is either null or the same-business `{business_id}/{item_id}/cover` object path. `get_customer_product_images()` returns only image paths for active sellable items in the selected business; customers use the public `product-images` bucket for downloads. Upload, replacement and authenticated object lookup are restricted to owners, admins and managers whose business membership and item match the path. The bucket accepts JPEG, PNG and WebP images up to 5 MB.
@@ -73,7 +73,7 @@ All are `SECURITY DEFINER`, `set search_path = public`, executable by `authentic
 ### 2.1 Selling
 | RPC | Params | Returns | Roles | Events |
 |---|---|---|---|---|
-| `complete_sale` | `p_location_id bigint, p_lines jsonb, p_order_discount jsonb = null, p_payment jsonb = '{"method":"card"}', p_customer_id bigint = null, p_channel text = 'pos', p_ticket_count int = 1, p_at` | `{sale_id, receipt_no, subtotal, discount_total, tax_total, total, change_due}` | cashier | `sale.completed`, `inventory.changed` (none for `history_batch`) |
+| `complete_sale` | `p_location_id bigint, p_lines jsonb, p_order_discount jsonb = null, p_payment jsonb = '{"method":"card"}', p_customer_id bigint = null, p_channel text = 'pos', p_ticket_count int = 1, p_at, p_tax_exemption_reason text = null` | `{sale_id, receipt_no, subtotal, discount_total, tax_total, total, change_due}` | cashier | `sale.completed`, `inventory.changed` (none for `history_batch`) |
 | `process_return` | `p_sale_id bigint, p_lines jsonb, p_exchange_lines jsonb = null, p_refund_method text = 'cash', p_at` | `{return_id, return_no, refund_total, exchange_sale_id, net_due}` (`net_due > 0` customer pays, `< 0` shop refunds) | cashier | `return.processed`, `inventory.changed` (+ `sale.completed` for the exchange) |
 | `create_customer` | `p_name text, p_kind text = 'retail', p_email text = null, p_phone text = null, p_home_location_id bigint = null` | `bigint` customer id | cashier | none |
 | `create_sales_order` | `p_customer_id bigint, p_location_id bigint, p_requested_for timestamptz, p_lines jsonb, p_channel text = 'counter', p_notes text = null, p_at` | `bigint` so id | cashier | `so.placed`, `inventory.changed` |
@@ -82,11 +82,14 @@ All are `SECURITY DEFINER`, `set search_path = public`, executable by `authentic
 | `close_sales_order` | `p_so_id bigint, p_at` | void | cashier | `so.closed` |
 | `cancel_sales_order` | `p_so_id bigint, p_reason text = null, p_at` | void | cashier; a customer for their own `placed` order | `so.cancelled`, `inventory.changed` |
 | `get_my_orders` | none | `jsonb` array `[{id, so_number, status, channel, requested_for, fulfilled_at, closed_at, cancelled_reason, notes, created_at, location_id, location_name, total, lines:[{item_id,name,sku,qty,unit_price}]}]`, newest first | customer (anyone signed in; others get `[]`) | none |
+| `get_checkout_stock` | `p_location_id bigint` | Array of `{item_id, stock_item_id, condition, qty_per, on_hand, unreserved}` | cashier | none |
 | `get_catalog_availability` | none | table, see 3.2 | any signed-in user | none |
 | `get_customer_product_images` | none | `item_id, image_path` | any signed-in business member | none |
 | `set_item_product_image` | `p_item_id bigint, p_image_path text` | void | owner, admin, manager | none |
 
 Behavior notes
+- `complete_sale` accepts a per-sale exemption reason of 1–250 characters after trimming. When supplied for POS, it persists `sales.tax_exemption_reason` and uses zero tax for the total, tender and journal. Returns use the original tax collected. Exchange purchases use the current shop rate.
+- Checkout expands the whole sale into physical requirements and rechecks them after locking the relevant items. POS subtracts outstanding confirmed fresh-stock allocations before selling. Confirmed order placement takes the same item locks. Fulfillment checks physical fresh stock so the order can use its reservation. `get_checkout_stock` provides both quantities for staff previews without exposing cost or customer details.
 - `complete_sale`/`fulfill_sales_order`: only at `kind = 'shop'` locations. Stock out per line at weighted average cost; `sale_lines.unit_cost/cogs_total` stored; journal Dr 1000 total, Dr 4200 discounts, Cr 4000 gross, Cr 2100 tax, Dr 5000 / Cr 1200 cogs. `channel = 'history_batch'` (with `ticket_count`) is honored only for system sessions; everyone else gets `pos`.
 - `fulfill_sales_order` uses the unit prices stored on the order, fails with the shortage list if stock is missing, sets `so_lines.qty_fulfilled`, status `fulfilled`, `sale_id`. Only `placed` orders.
 - `process_return`: location = the sale's shop. Restock puts stock back at the original sale cost (reverses the original ledger rows proportionally, so ordinary kits restore components and manufactured kits restore finished stock). Exchange creates a `channel='exchange'` sale in the same call; cash is netted by `net_due`.
@@ -134,6 +137,17 @@ Behavior notes
 
 **`v_trial_balance`**: `account_code, name, type, normal_side, debit, credit, balance` (balance on the account's normal side).
 
+## 3. Availability read models
+
+### 3.2 `get_catalog_availability()` (definer function; customers use this)
+Columns: `location_id, location_code, location_name, item_id, sku, name, category, list_price, available_qty, in_stock, est_available_date`. Shops only, sellable active items, fresh stock minus outstanding confirmed reservations (never negative). Direct and manufactured-kit orders reserve the item; ordinary kit orders reserve each BOM component, shared across every kit and direct component sale. Kit availability is the floored capacity of the scarcest free fresh component. Day-old stock is excluded from pickup availability; unavailable items show an estimated date no earlier than tomorrow. No costs.
+
+### 3.3 Inventory
+**`v_item_availability`** (item x active location, all items): `item_id, sku, name, category, item_type, uom, location_id, location_code, location_name, location_kind, on_hand, on_hand_fresh, on_hand_day_old, allocated, available, backordered, on_order, reorder_point, est_available_date`.
+- `allocated` totals outstanding fresh quantities from direct orders and ordinary kit components at that location. `available` adds unreserved fresh and day-old stock. `backordered` measures the shortfall against fresh stock. `on_order` counts remaining quantity on sent POs shipping to that location.
+- Ordinary kits derive fresh capacity from their scarcest component and available capacity from the same calculation after shared reservations. Kit allocations show orders for that kit. Its backorder count is capped at the outstanding quantity of the kit. Manufactured kits use finished stock.
+- `est_available_date`: today if stock is available and there is no backorder; ordinary kit: today + longest component lead; manufactured: earliest open (`planned`/`in_progress`) production order at the shop when shop production is enabled due date (not before today), else tomorrow; purchased: the earliest `sent` PO line `expected_on` whose cumulative remaining qty covers the shortage (+1 day when the PO ships elsewhere and this location is a shop), else today + `items.lead_time_days` (+1 for a shop).
+
 ## 4. Internal helpers (not callable through the API)
 
 `EXECUTE` is revoked from `public`, `anon` and `authenticated` on every `_` function, except the pure read helpers `_bdate`, `_today`, `_ts_on`, `_fmt_qty`, `_in_season`, `_season_start`, `_mrp_demand`, `_is_system`, `_active_business_id`, `_has_business_membership` (invoker views and report functions call them). The seed connects as `postgres` and can call any of them.
@@ -179,6 +193,10 @@ Seed replays (`p_at` from a system session): `history_batch` sales emit no event
 Ledger, document and GL tables have **no INSERT/UPDATE/DELETE policies and no write grants** for `authenticated`; only RPCs write them. `anon` has no table or function privileges at all. Roles: enum `app_role` (`owner, admin, manager, cashier, baker, customer`); `auth_role()`, `is_staff()`, `my_customer_id()` are definer helpers (executable by signed-in users, they read `profiles`).
 
 **Accounts.** Staff users are created through the admin API with `app_metadata = {"role": "admin|manager|cashier|baker", "home_location_code": "PRV"}` (and `user_metadata.full_name`); the signup trigger `on_auth_user_created` creates their `profiles` row. Any other signup becomes a `customer`: the trigger creates a customer row linked by Auth user ID and a customer profile. Matching an unverified email never claims an existing customer row. Users cannot set `app_metadata`, so no one can self-assign a staff role.
+
+### Supplier codes
+
+Insert new suppliers through the existing `suppliers` endpoint with `code` omitted. The database allocates a per-business `SUP-00001`-style code, skipping occupied codes and keeping all digits past five. Signed-in inserts always get a generated code, including requests from older clients that send one. The trigger retains the stored code on updates. Trusted database fixtures can still supply explicit codes on insert.
 
 ## 7. Adding migrations (streams D-G)
 

@@ -4,8 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, MoneyCell, PageHeader, SkeletonLines, StatusBadge, TextField, useToast, type DataTableColumn } from '@/components';
 import { Icon } from '@/components/Icon';
 import { PaymentDialog } from '@/features/pos/PaymentDialog';
-import { invalidateSelling, useAvailability } from '@/features/pos/api';
+import { invalidateSelling, useAvailability, useCheckoutStock } from '@/features/pos/api';
 import { computeTotals, splitMessage } from '@/features/pos/calc';
+import { checkoutShortages, checkoutStockKey, unitsInStock } from '@/features/pos/stock';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPct, formatTime, formatWeekday } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { rpc, rpcErrorMessage } from '@/lib/rpc';
@@ -43,6 +44,7 @@ export default function OrderDetailPage() {
   const orderQ = useQuery({ queryKey: queryKeys.orders.detail(orderId), enabled: Number.isFinite(orderId), queryFn: () => fetchOrder(orderId) });
   const order = orderQ.data;
   const availQ = useAvailability(order?.location_id ?? null);
+  const stockQ = useCheckoutStock(order?.status === 'placed' ? order.location_id : null);
 
   const [payOpen, setPayOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -51,6 +53,7 @@ export default function OrderDetailPage() {
 
   const fulfill = useMutation({
     mutationFn: (payment: Payment) => rpc.fulfillSalesOrder({ so_id: orderId, payment }),
+    onError: () => { void qc.invalidateQueries({ queryKey: queryKeys.inventory.all }); },
     onSuccess: (res) => {
       invalidateSelling(qc);
       setPayOpen(false);
@@ -96,9 +99,14 @@ export default function OrderDetailPage() {
 
   const placed = order.status === 'placed';
   const taxRate = order.locations?.tax_rate ?? 0;
-  const totals = computeTotals(order.so_lines.map((l) => ({ qty: l.qty, unitPrice: l.unit_price, discountPct: 0 })), null, taxRate);
+  const totals = computeTotals(order.so_lines.map((l) => ({ qty: placed ? l.qty - l.qty_fulfilled : l.qty, unitPrice: l.unit_price, discountPct: 0 })), null, taxRate);
   const avail = availQ.data;
-  const shortLines = placed ? order.so_lines.filter((l) => l.qty > Number(avail?.get(l.item_id)?.on_hand ?? 0)) : [];
+  const stock = stockQ.data;
+  const shortages = stock ? checkoutShortages(stock, order.so_lines.map((line) => ({
+    item_id: line.item_id, qty: line.qty - line.qty_fulfilled, condition: 'fresh',
+  })), 'on_hand') : new Set<string>();
+  const shortLines = order.so_lines.filter((line) => shortages.has(checkoutStockKey(line.item_id, 'fresh')));
+  const readyToFulfill = stockQ.isSuccess && shortLines.length === 0 && order.so_lines.some((line) => line.qty > line.qty_fulfilled);
   const fulfillError = fulfill.isError ? rpcErrorMessage(fulfill.error) : null;
 
   async function run(action: () => Promise<unknown>, done: string) {
@@ -112,21 +120,21 @@ export default function OrderDetailPage() {
   }
 
   const placedColumns: DataTableColumn<Line>[] = [
-    { key: 'on_hand', header: 'On hand', align: 'right', render: (l) => <span className="gz-num">{avail ? formatNumber(avail.get(l.item_id)?.on_hand ?? 0) : '—'}</span> },
+    { key: 'on_hand', header: 'Fresh on hand', align: 'right', render: (l) => <span className="gz-num">{stock ? formatNumber(unitsInStock(stock, l.item_id, 'fresh', 'on_hand')) : '—'}</span> },
     { key: 'backordered', header: 'Backordered', align: 'right', render: (l) => <span className="gz-num">{avail ? formatNumber(avail.get(l.item_id)?.backordered ?? 0) : '—'}</span> },
     {
       key: 'ready',
       header: 'Availability',
       render: (l) => {
         const av = avail?.get(l.item_id);
-        if (!av) return <span className="gz-muted">—</span>;
-        const short = l.qty - Number(av.on_hand);
-        return short <= 0 ? (
+        if (!stock) return <span className="gz-muted">—</span>;
+        const short = l.qty - l.qty_fulfilled - unitsInStock(stock, l.item_id, 'fresh', 'on_hand');
+        return !shortages.has(checkoutStockKey(l.item_id, 'fresh')) ? (
           <StatusBadge status="in_stock" label="Ready" />
         ) : (
           <span className="gz-row" style={{ gap: 'var(--space-2)', flexWrap: 'nowrap' }}>
-            <StatusBadge status="backordered" label={`Short by ${formatNumber(short)}`} />
-            <span className="text-body-sm gz-muted">ready by {formatDate(av.est_available_date)}</span>
+            <StatusBadge status="backordered" label={short > 0 ? `Short by ${formatNumber(short)}` : 'Shared stock is short'} />
+            {av && <span className="text-body-sm gz-muted">estimated {formatDate(av.est_available_date)}</span>}
           </span>
         );
       },
@@ -184,6 +192,7 @@ export default function OrderDetailPage() {
                 <Button
                   variant="primary"
                   icon="check"
+                  disabled={!readyToFulfill}
                   onClick={() => {
                     fulfill.reset();
                     setPayOpen(true);
@@ -204,6 +213,11 @@ export default function OrderDetailPage() {
 
       <div className="gz-detail">
         <div className="gz-stack">
+          {placed && stockQ.isError && (
+            <Alert tone="danger" title="Could not check fresh stock" action={<Button onClick={() => void stockQ.refetch()}>Try again</Button>}>
+              Reload stock before fulfilling the order.
+            </Alert>
+          )}
           {shortLines.length > 0 && (
             <Alert tone="warning" title={`${shortLines.length === 1 ? 'One item is' : `${shortLines.length} items are`} short right now`}>
               {shortLines.map((l) => l.items?.name).join(', ')}. You can still fulfill once the stock arrives, or transfer stock from another location first.
@@ -288,15 +302,16 @@ export default function OrderDetailPage() {
       </div>
 
       <PaymentDialog
-        open={payOpen}
+        open={payOpen && placed}
         onClose={() => setPayOpen(false)}
         title={`Fulfill ${order.so_number}`}
         total={totals.total}
         busy={fulfill.isPending}
+        blocked={!readyToFulfill}
         confirmLabel="Fulfill order"
         onConfirm={(p) => fulfill.mutate(p)}
         error={
-          fulfillError && (
+          fulfillError ? (
             <Alert tone="danger" title="This order cannot be fulfilled yet">
               {splitMessage(fulfillError).length > 1 ? (
                 <ul className="sell-list">
@@ -309,7 +324,7 @@ export default function OrderDetailPage() {
               )}
               <div className="text-body-sm">Move stock in from another location or wait for the bake, then try again.</div>
             </Alert>
-          )
+          ) : !readyToFulfill && <Alert tone="warning" title="Stock availability changed">Go back to review the order before taking payment.</Alert>
         }
       />
 

@@ -12,6 +12,7 @@ export interface PaymentDialogProps {
   /** Total due, tax included. */
   total: number;
   busy?: boolean;
+  blocked?: boolean;
   /** An Alert (or text) shown when the database refused the payment. */
   error?: ReactNode;
   confirmLabel: string;
@@ -25,7 +26,7 @@ const METHODS: Array<{ value: PaymentMethod; label: string }> = [
 ];
 
 /** Cash with change due, card or other. Used by the POS and by order fulfillment. */
-export function PaymentDialog({ open, onClose, title, total, busy, error, confirmLabel, onConfirm }: PaymentDialogProps) {
+export function PaymentDialog({ open, onClose, title, total, busy, blocked, error, confirmLabel, onConfirm }: PaymentDialogProps) {
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [tendered, setTendered] = useState('');
 
@@ -57,7 +58,7 @@ export function PaymentDialog({ open, onClose, title, total, busy, error, confir
           <Button variant="ghost" size="lg" onClick={onClose} disabled={busy}>
             Back
           </Button>
-          <Button variant="primary" size="lg" onClick={confirm} disabled={busy || short || total < 0}>
+          <Button variant="primary" size="lg" onClick={confirm} disabled={busy || blocked || short || total < 0}>
             {busy ? 'Working' : confirmLabel}
           </Button>
         </>

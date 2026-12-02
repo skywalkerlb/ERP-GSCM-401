@@ -13,7 +13,7 @@ export function SupplierFormDialog({ supplier, open, onClose, onSaved }: Props) 
 
 function Form({ supplier, onClose, onSaved }: Omit<Props, 'open'>) {
   const [f, setF] = useState({
-    name: supplier?.name ?? '', code: supplier?.code ?? '', contact_name: supplier?.contact_name ?? '', email: supplier?.email ?? '',
+    name: supplier?.name ?? '', contact_name: supplier?.contact_name ?? '', email: supplier?.email ?? '',
     phone: supplier?.phone ?? '', address: supplier?.address ?? '', terms_label: supplier?.terms_label ?? 'Net 30',
     terms_days: String(supplier?.terms_days ?? 30), quoted_lead_time_days: String(supplier?.quoted_lead_time_days ?? 3),
     notes: supplier?.notes ?? '', is_active: supplier?.is_active ?? true,
@@ -23,7 +23,7 @@ function Form({ supplier, onClose, onSaved }: Omit<Props, 'open'>) {
 
   const save = useAction(
     () => saveSupplier(supplier?.id ?? null, {
-      name: f.name.trim(), code: f.code.trim().toUpperCase(), contact_name: f.contact_name.trim() || null, email: f.email.trim() || null,
+      name: f.name.trim(), contact_name: f.contact_name.trim() || null, email: f.email.trim() || null,
       phone: f.phone.trim() || null, address: f.address.trim() || null, terms_label: f.terms_label.trim() || 'Net 30',
       terms_days: Math.round(toNumber(f.terms_days)), quoted_lead_time_days: Math.round(toNumber(f.quoted_lead_time_days)),
       notes: f.notes.trim() || null, is_active: f.is_active,
@@ -33,7 +33,6 @@ function Form({ supplier, onClose, onSaved }: Omit<Props, 'open'>) {
 
   function submit() {
     if (!f.name.trim()) return setError('Enter the supplier name.');
-    if (!f.code.trim()) return setError('Enter a short supplier code, for example WAS.');
     if (toNumber(f.terms_days, -1) < 0 || toNumber(f.quoted_lead_time_days, -1) < 0) return setError('Terms days and lead time must be 0 or more.');
     setError(null);
     save.mutate(undefined);
@@ -46,8 +45,8 @@ function Form({ supplier, onClose, onSaved }: Omit<Props, 'open'>) {
     >
       <div className="gz-stack gz-stack--sm">
         <div className="gz-form-grid">
-          <TextField label="Name" required value={f.name} onChange={(e) => { const name = e.target.value; setF((c) => ({ ...c, name, code: supplier || c.code ? c.code : name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() })); }} />
-          <TextField label="Code" required value={f.code} onChange={set('code')} hint="Three or four capital letters" />
+          <TextField label="Name" required value={f.name} onChange={set('name')} />
+          {supplier && <TextField label="Code" value={supplier.code} readOnly />}
           <TextField label="Contact name" value={f.contact_name} onChange={set('contact_name')} />
           <TextField label="Email" type="email" value={f.email} onChange={set('email')} />
           <TextField label="Phone" type="tel" value={f.phone} onChange={set('phone')} />

@@ -1,20 +1,22 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, Skeleton, Tabs, TextField, useToast } from '@/components';
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, PageHeader, Select, Skeleton, Tabs, TextField, useToast } from '@/components';
 import { Icon } from '@/components/Icon';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { useSelectedLocation } from '@/hooks/useLocations';
 import { formatMoney, formatNumber, formatPct } from '@/lib/format';
 import { rpc, rpcErrorMessage } from '@/lib/rpc';
+import { queryKeys } from '@/lib/queryKeys';
 import type { OrderDiscount, Payment, StockCondition } from '@/types/domain';
-import { invalidateSelling, stockFor, useAvailability, useCustomerOptions, useSellableItems, useSellSettings, type SellableItem } from './api';
+import { invalidateSelling, useCheckoutStock, useCustomerOptions, useSellableItems, useSellSettings, type SellableItem } from './api';
 import { computeTotals, splitMessage, toNumber, unitPriceFor } from './calc';
 import { codeOrderDiscount, type DiscountCode } from './discounts';
 import { resolveDiscountCode } from '@/features/discounts/api';
 import { CustomerPicker } from './CustomerPicker';
 import { PaymentDialog } from './PaymentDialog';
 import { QtyStepper } from './QtyStepper';
+import { checkoutShortages, checkoutStockKey as lineKey, unitsInStock } from './stock';
 import './pos.css';
 
 // The camera scanner pulls in the barcode decoder, so it only loads when someone opens it.
@@ -28,7 +30,6 @@ interface CartLine {
   discountPct: number;
 }
 
-const lineKey = (itemId: number, condition: StockCondition) => `${itemId}:${condition}`;
 // ds-exception: discount control names use Title Case at the user’s request (README §8.1).
 const OTHER = 'Other';
 
@@ -38,7 +39,7 @@ export default function PosPage() {
   const toast = useToast();
   const { location, locationId, loading: locationLoading } = useSelectedLocation();
   const itemsQ = useSellableItems();
-  const availQ = useAvailability(locationId);
+  const availQ = useCheckoutStock(location?.kind === 'shop' ? locationId : null);
   const settingsQ = useSellSettings();
   useCustomerOptions(); // warm the picker
 
@@ -46,6 +47,8 @@ export default function PosPage() {
   const [category, setCategory] = useState('all');
   const [lines, setLines] = useState<CartLine[]>([]);
   const [customerId, setCustomerId] = useState<number | null>(null);
+  const [taxExempt, setTaxExempt] = useState(false);
+  const [exemptionReason, setExemptionReason] = useState('');
   const [discType, setDiscType] = useState<'pct' | 'amount'>('pct');
   const [discValue, setDiscValue] = useState('');
   const [codeInput, setCodeInput] = useState('');
@@ -53,16 +56,21 @@ export default function PosPage() {
   const [codeError, setCodeError] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
   const codeRequest = useRef(0);
-  const [payOpen, setPayOpen] = useState(false);
+  const [paymentLocation, setPaymentLocation] = useState<number | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraLoaded, setCameraLoaded] = useState(false);
   const [announce, setAnnounce] = useState('');
 
   const items = useMemo(() => itemsQ.data ?? [], [itemsQ.data]);
   const avail = availQ.data;
+  const payOpen = paymentLocation !== null && paymentLocation === locationId;
   const markdown = settingsQ.data?.day_old_markdown_pct ?? 0.5;
-  const taxRate = Number(location?.tax_rate ?? settingsQ.data?.default_tax_rate ?? 0);
+  const taxRate = taxExempt ? 0 : Number(location?.tax_rate ?? settingsQ.data?.default_tax_rate ?? 0);
   const isShop = location?.kind === 'shop';
+  const shortLines = useMemo(() => avail ? checkoutShortages(
+    avail, lines.map(({ item, qty, condition }) => ({ item_id: item.id, qty, condition })), 'unreserved',
+  ) : new Set<string>(), [avail, lines]);
+  const stockReady = availQ.isSuccess && shortLines.size === 0;
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -119,20 +127,24 @@ export default function PosPage() {
   }
 
   const addItem = useCallback(
-    (item: SellableItem, preferred?: StockCondition) => {
-      const av = avail?.get(item.id);
-      let condition: StockCondition = preferred ?? 'fresh';
-      if (!preferred && item.item_type === 'finished' && av && Number(av.on_hand_fresh) <= 0 && Number(av.on_hand_day_old) > 0) condition = 'day_old';
-      if (item.item_type !== 'finished') condition = 'fresh';
-      const key = lineKey(item.id, condition);
-      setLines((cur) => {
-        const found = cur.find((l) => l.key === key);
-        if (found) return cur.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l));
-        return [...cur, { key, item, condition, qty: 1, discountPct: 0 }];
-      });
-      setAnnounce(`${item.name} added`);
+    (item: SellableItem) => {
+      if (!availQ.isSuccess || !avail) return;
+      for (const condition of ['fresh', 'day_old'] as const) {
+        const key = lineKey(item.id, condition);
+        const found = lines.find((line) => line.key === key);
+        const next = found
+          ? lines.map((line) => line.key === key ? { ...line, qty: line.qty + 1 } : line)
+          : [...lines, { key, item, condition, qty: 1, discountPct: 0 }];
+        if (checkoutShortages(avail, next.map((line) => ({
+          item_id: line.item.id, qty: line.qty, condition: line.condition,
+        })), 'unreserved').has(key)) continue;
+        setLines(next);
+        setAnnounce(`${item.name} added`);
+        return;
+      }
+      toast.warning(`No more ${item.name} available for this sale`);
     },
-    [avail],
+    [avail, availQ.isSuccess, lines, toast],
   );
 
   const handleScan = useCallback(
@@ -177,6 +189,8 @@ export default function PosPage() {
     clearCode();
     setLines([]);
     setCustomerId(null);
+    setTaxExempt(false);
+    setExemptionReason('');
     setDiscValue('');
     setDiscType('pct');
     sale.reset();
@@ -195,15 +209,14 @@ export default function PosPage() {
         order_discount: orderDiscount,
         payment,
         customer_id: customerId,
+        tax_exemption_reason: taxExempt ? exemptionReason.trim() : undefined,
       }),
+    onError: () => { void qc.invalidateQueries({ queryKey: queryKeys.inventory.all }); },
     onSuccess: (res) => {
-      clearCode();
       invalidateSelling(qc);
       toast.success('Sale completed', `${res.receipt_no} for ${formatMoney(res.total)}`);
-      setLines([]);
-      setCustomerId(null);
-      setDiscValue('');
-      setPayOpen(false);
+      clearSale();
+      setPaymentLocation(null);
       navigate(`/pos/receipt/${res.sale_id}`);
     },
   });
@@ -319,17 +332,16 @@ export default function PosPage() {
           ) : (
             <div className="pos-grid">
               {shown.map((item) => {
-                const av = avail?.get(item.id);
-                const fresh = stockFor(av, item, 'fresh');
-                const dayOld = item.item_type === 'finished' ? stockFor(av, item, 'day_old') : 0;
-                const out = availQ.isSuccess && fresh + dayOld <= 0;
+                const fresh = unitsInStock(avail, item.id, 'fresh', 'unreserved');
+                const dayOld = unitsInStock(avail, item.id, 'day_old', 'unreserved');
+                const out = availQ.isSuccess && fresh < 1 && dayOld < 1;
                 const inCart = lines.filter((l) => l.item.id === item.id).reduce((s, l) => s + l.qty, 0);
                 return (
                   <button
                     key={item.id}
                     type="button"
                     className="pos-tile"
-                    disabled={!isShop || out}
+                    disabled={!isShop || !availQ.isSuccess || out}
                     onClick={() => addItem(item)}
                     aria-label={`Add ${item.name}, ${formatMoney(item.list_price)}${out ? ', sold out' : ''}`}
                   >
@@ -344,9 +356,9 @@ export default function PosPage() {
                       ) : !availQ.isSuccess ? null : out ? (
                         <Badge tone="danger">Sold out</Badge>
                       ) : (
-                        <span className={fresh > 0 && fresh <= 6 ? 'pos-tile__stock is-low text-caption' : 'pos-tile__stock gz-muted text-caption'}>
-                          {formatNumber(fresh > 0 ? fresh : dayOld)}
-                          {fresh > 0 ? ' left' : ' day-old'}
+                        <span className={fresh >= 1 && fresh <= 6 ? 'pos-tile__stock is-low text-caption' : 'pos-tile__stock gz-muted text-caption'}>
+                          {formatNumber(fresh >= 1 ? fresh : dayOld)}
+                          {fresh >= 1 ? ' left' : ' day-old'}
                         </span>
                       )}
                     </span>
@@ -370,6 +382,11 @@ export default function PosPage() {
             }
           >
             <CustomerPicker value={customerId} onChange={setCustomerId} />
+            {availQ.isError && (
+              <Alert tone="danger" title="Could not check stock" action={<Button onClick={() => void availQ.refetch()}>Try again</Button>}>
+                Reload stock before taking payment.
+              </Alert>
+            )}
 
             {lines.length === 0 ? (
               <p className="pos-empty text-body">Nothing in the sale yet. Tap an item or scan a barcode to start.</p>
@@ -377,7 +394,7 @@ export default function PosPage() {
               <ul className="pos-lines">
                 {lines.map((l, idx) => {
                   const unit = unitPriceFor(l.item.list_price, l.condition, markdown);
-                  const stock = stockFor(avail?.get(l.item.id), l.item, l.condition);
+                  const stock = unitsInStock(avail, l.item.id, l.condition, 'unreserved');
                   const amounts = totals.lines[idx];
                   return (
                     <li key={l.key} className="pos-line">
@@ -420,10 +437,12 @@ export default function PosPage() {
                           onChange={(v) => setCondition(l.key, v as StockCondition)}
                         />
                       )}
-                      {availQ.isSuccess && l.qty > stock && (
+                      {shortLines.has(l.key) && (
                         <span className="pos-warn text-body-sm">
                           <Icon name="alert" size={16} />
-                          Only {formatNumber(stock)} {l.condition === 'day_old' ? 'day-old ' : ''}in stock here
+                          {l.qty > stock
+                            ? `Only ${formatNumber(stock)} ${l.condition === 'day_old' ? 'day-old units' : 'units'} available here`
+                            : 'Shares stock with another item in this sale'}
                         </span>
                       )}
                     </li>
@@ -483,6 +502,15 @@ export default function PosPage() {
               </div>
             </fieldset>
 
+            <Checkbox label="Sales tax exempt" checked={taxExempt} onChange={(e) => {
+              setTaxExempt(e.target.checked);
+              if (!e.target.checked) setExemptionReason('');
+            }} />
+            {taxExempt && (
+              <TextField label="Exemption reason or reference" value={exemptionReason} required maxLength={250}
+                onChange={(e) => setExemptionReason(e.target.value)} />
+            )}
+
             <dl className="pos-totals">
               <div>
                 <dt>Subtotal</dt>
@@ -495,7 +523,7 @@ export default function PosPage() {
                 </div>
               )}
               <div>
-                <dt>Tax ({formatPct(taxRate, 2)})</dt>
+                <dt>{taxExempt ? 'Tax exempt' : `Tax (${formatPct(taxRate, 2)})`}</dt>
                 <dd>{formatMoney(totals.tax)}</dd>
               </div>
               <div className="is-total">
@@ -509,10 +537,10 @@ export default function PosPage() {
               variant="primary"
               size="lg"
               className="pos-charge"
-              disabled={!isShop || lines.length === 0 || Boolean(codeInput.trim() && !appliedCode)}
+              disabled={!isShop || !stockReady || lines.length === 0 || (taxExempt && !exemptionReason.trim()) || Boolean(codeInput.trim() && !appliedCode)}
               onClick={() => {
                 sale.reset();
-                setPayOpen(true);
+                setPaymentLocation(locationId);
               }}
             >
               {lines.length === 0 ? 'Charge' : `Charge ${formatMoney(totals.total)}`}
@@ -523,11 +551,12 @@ export default function PosPage() {
 
       <PaymentDialog
         open={payOpen}
-        onClose={() => setPayOpen(false)}
+        onClose={() => setPaymentLocation(null)}
         title="Take payment"
         total={totals.total}
         busy={sale.isPending}
-        error={errorAlert}
+        blocked={!stockReady}
+        error={errorAlert ?? (!stockReady && <Alert tone="warning" title="Stock availability changed">Go back to review the cart before taking payment.</Alert>)}
         confirmLabel="Complete sale"
         onConfirm={(payment) => sale.mutate(payment)}
       />

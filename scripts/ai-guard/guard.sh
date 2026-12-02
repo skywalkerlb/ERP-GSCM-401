@@ -9,6 +9,7 @@
 # Fails open (allows) if jq is missing so a broken hook never bricks the project.
 TOOL=$1; EV=$2
 command -v jq >/dev/null 2>&1 || exit 0
+command -v shasum >/dev/null 2>&1 || exit 0
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 IN=$(cat)
 j() { printf '%s' "$IN" | jq -r "$1" 2>/dev/null; }
@@ -19,8 +20,10 @@ ST="$ROOT/.ai-state/$TOOL-$SID"
 mkdir -p "$ST"
 
 NAME=$(j '.tool_name // .toolName // ""' | tr 'A-Z' 'a-z')
-CMD=$(j '.tool_input.command // .tool_input.input // .tool_input.patch // .tool_input.cmd // .command // ""')
+CMD=$(j '.tool_input.command // .tool_input.input // .tool_input.patch // .tool_input.cmd // .tool_input.code // .command // ""')
 PATHS=$(j '[.tool_input.file_path, .tool_input.path, .tool_input.filePath, .tool_input.target_file, .tool_input.notebook_path, .file_path] | map(select(type=="string")) | .[]')
+CALL=$(j '.tool_use_id // .tool_call_id // "default"' | tr -cd 'A-Za-z0-9_.-' | cut -c1-80)
+BEFORE="$ST/before-${CALL:-default}"
 
 case "$EV" in
   read) KIND=read ;;
@@ -52,6 +55,66 @@ is_write() {
 mentions() { printf '%s' "$CMD" | grep -q "$1"; }
 
 DS="design-system/DESIGN_SYSTEM.md"
+# Command names are useful before execution, but cannot establish what changed:
+# npm may only validate, and a Python/helper script may update the docs indirectly.
+# Hash tracked and nonignored untracked files, so commits cannot hide an edit and
+# build output, private settings, external logs and guard state do not count.
+snapshot() {
+  mkdir -p "$1"
+  # Bump this when the fingerprint format changes. Old/new formats cannot be
+  # compared as evidence that a user-facing file changed during a hook upgrade.
+  echo 1 > "$1/format"
+  (
+    cd "$ROOT" || exit
+    git ls-files -c -o --exclude-standard -z -- . ':!PROGRESS.md' ':!.ai-state' ':!docs/progress-archive' |
+      xargs -0 shasum -a 256 -- 2>/dev/null | LC_ALL=C sort | shasum -a 256
+  ) > "$1/project"
+  (
+    cd "$ROOT" || exit
+    git ls-files -c -o --exclude-standard -z -- src design-system '*.css' '*.scss' '*.tsx' '*.jsx' '*.html' |
+      xargs -0 shasum -a 256 -- 2>/dev/null | LC_ALL=C sort | shasum -a 256
+  ) > "$1/ui"
+  for doc in README PROGRESS DS; do
+    case "$doc" in DS) file="$ROOT/$DS" ;; *) file="$ROOT/$doc.md" ;; esac
+    if [ -f "$file" ]; then shasum -a 256 < "$file"; else echo missing; fi > "$1/$doc"
+  done
+}
+pure_sync() {
+  case "$CMD" in *'
+'*) return 1 ;; esac
+  printf '%s\n' "$CMD" | grep -qE '^[[:space:]]*git[[:space:]]+(pull|fetch)([[:space:]]+[A-Za-z0-9_./:@=+~-]+)*[[:space:]]*$'
+}
+record_changes() {
+  NOW="$ST/after-${CALL:-default}"
+  snapshot "$NOW"
+  BASE="$BEFORE"
+  [ -f "$BASE/project" ] || BASE="$ST/observed"
+  if [ -f "$BASE/format" ] && cmp -s "$BASE/format" "$NOW/format"; then
+    if pure_sync; then
+      # Upstream docs must not discharge an earlier authored-edit reminder.
+      [ ! -f "$ST/pending" ] || cp "$NOW/PROGRESS" "$ST/pending-progress"
+    else
+      if ! cmp -s "$BASE/project" "$NOW/project"; then
+        [ -f "$ST/pending" ] || cp "$BASE/PROGRESS" "$ST/pending-progress"
+        touch "$ST/pending"
+      fi
+      cmp -s "$BASE/ui" "$NOW/ui" || touch "$ST/pending-ui"
+      if ! cmp -s "$BASE/PROGRESS" "$NOW/PROGRESS"; then
+        rm -f "$ST/pending" "$ST/pending-progress"
+        touch "$ST/read-PROGRESS"
+      fi
+    fi
+    # An agent can update the guidance it just read without being forced to
+    # re-read its own edit before updating the next required document.
+    for doc in README DS; do
+      cmp -s "$BASE/$doc" "$NOW/$doc" || touch "$ST/read-$doc"
+    done
+  fi
+  mkdir -p "$ST/observed"
+  cp "$NOW/"* "$ST/observed/"
+  rm -f "$NOW/"* "$BEFORE/"* 2>/dev/null
+  rmdir "$NOW" "$BEFORE" 2>/dev/null || :
+}
 read_ok() {
   [ -f "$ST/read-README" ] && [ -f "$ST/read-PROGRESS" ] && [ -f "$ST/read-DS" ] &&
     ! [ "$ROOT/README.md" -nt "$ST/read-README" ] && ! [ "$ROOT/PROGRESS.md" -nt "$ST/read-PROGRESS" ] &&
@@ -77,6 +140,11 @@ case "$EV" in
     [ "$KIND" = edit ] && NEED=1
     [ "$KIND" = shell ] && is_write && NEED=1
     [ "$NEED" = 1 ] && ! read_ok && deny "$MSG_READ"
+    snapshot "$BEFORE"
+    if [ ! -f "$ST/observed/project" ]; then
+      mkdir -p "$ST/observed"
+      cp "$BEFORE/"* "$ST/observed/"
+    fi
     allow ;;
 
   post|read|edited)
@@ -86,34 +154,13 @@ case "$EV" in
         case "$(rel "$p")" in README.md) touch "$ST/read-README" ;; PROGRESS.md) touch "$ST/read-PROGRESS" ;; "$DS") touch "$ST/read-DS" ;; esac
       done
     elif [ "$KIND" = shell ]; then
-      if is_write; then
-        if mentions PROGRESS.md; then rm -f "$ST/pending"; touch "$ST/read-PROGRESS"; else touch "$ST/pending"; fi
-      else
+      if ! is_write; then
         mentions README.md && touch "$ST/read-README"
         mentions PROGRESS.md && touch "$ST/read-PROGRESS"
         mentions DESIGN_SYSTEM.md && touch "$ST/read-DS"
       fi
-    elif [ "$KIND" = edit ]; then
-      PROG=0; OTHER=0; UI=0
-      for p in $(printf '%s\n' "$PATHS" | tr ' ' '\037'); do
-        p=$(printf '%s' "$p" | tr '\037' ' ')
-        r=$(rel "$p")
-        case "$r" in
-          __outside__|docs/progress-archive/*|.ai-state/*) ;;
-          PROGRESS.md) PROG=1 ;;
-          README.md) touch "$ST/read-README"; OTHER=1 ;;
-          "$DS") touch "$ST/read-DS"; OTHER=1; UI=1 ;;
-          *) OTHER=1 ;;
-        esac
-        case "$r" in
-          *.md|__outside__) ;;
-          *.css|*.scss|*.tsx|*.jsx|*.html|src/*|design-system/*) UI=1 ;;
-        esac
-      done
-      if [ "$PROG" = 1 ]; then rm -f "$ST/pending"; touch "$ST/read-PROGRESS"
-      elif [ "$OTHER" = 1 ]; then touch "$ST/pending"; fi
-      [ "$UI" = 1 ] && touch "$ST/pending-ui"
     fi
+    record_changes
     [ "$EV" = read ] && allow
     exit 0 ;;
 
@@ -121,11 +168,17 @@ case "$EV" in
     [ "$(j '.stop_hook_active // false')" = true ] && exit 0
     LC=$(j '.loop_count // 0'); [ "${LC:-0}" -gt 0 ] 2>/dev/null && exit 0
     find "$ROOT/.ai-state" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
+    # Recheck actual contents even if the doc update used an unfamiliar tool or
+    # its post event was omitted. A read/mention/touch alone is not an update.
+    if [ -f "$ST/pending-progress" ]; then
+      CURRENT=$(shasum -a 256 < "$ROOT/PROGRESS.md")
+      [ "$CURRENT" = "$(cat "$ST/pending-progress")" ] || rm -f "$ST/pending" "$ST/pending-progress"
+    fi
     R=""
     [ -f "$ST/pending" ] && R="$MSG_STOP"
     [ -f "$ST/pending-ui" ] && R="${R:+$R }$MSG_UI"
     [ -n "$R" ] || exit 0
-    rm -f "$ST/pending" "$ST/pending-ui"
+    rm -f "$ST/pending" "$ST/pending-progress" "$ST/pending-ui"
     MSG_STOP="$R"
     case "$TOOL" in
       cursor)  jq -n --arg r "$MSG_STOP" '{followup_message:$r}' ;;

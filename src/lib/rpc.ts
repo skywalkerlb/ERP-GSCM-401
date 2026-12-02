@@ -15,7 +15,7 @@
 import { supabase } from '@/lib/supabase';
 import type {
   ApOpenBill, AutoReplenishParams, AutoReplenishPo, BuildBakePlanParams, CancelSalesOrderParams, CatalogRow, CustomerProductImage,
-  CloseBusinessDayParams, CloseBusinessDayResult, CompleteProductionOrderParams, CompleteProductionOrderResult,
+  CheckoutStockRow, CloseBusinessDayParams, CloseBusinessDayResult, CompleteProductionOrderParams, CompleteProductionOrderResult,
   CompleteSaleParams, CompleteSaleResult, CreateCustomerParams, CreateProductionOrderParams, CreatePurchaseOrderParams,
   CreateSalesOrderParams, CreateTransferParams, FulfillSalesOrderParams, ForecastAccuracy, GenerateForecastParams,
   InventoryGlCheck, InventoryValuationRow, ItemAvailability, ItemDailyUsage, LogWasteParams, MrpRow, MyOrder,
@@ -80,6 +80,7 @@ async function selectView<T>(view: string, opts: { eq?: Filters; order?: string;
 export const rpc = {
   // selling
   completeSale: (p: CompleteSaleParams) => call<CompleteSaleResult>('complete_sale', p),
+  getCheckoutStock: (locationId: number) => call<CheckoutStockRow[]>('get_checkout_stock', { location_id: locationId }),
   processReturn: (p: ProcessReturnParams) => call<ProcessReturnResult>('process_return', p),
   createCustomer: (p: CreateCustomerParams) => call<number>('create_customer', p),
   createSalesOrder: (p: CreateSalesOrderParams) => call<number>('create_sales_order', p),

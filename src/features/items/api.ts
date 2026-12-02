@@ -217,7 +217,7 @@ export async function saveItem(id: number | null, draft: Partial<ItemDraft>): Pr
   return id;
 }
 
-export async function saveSupplier(id: number | null, draft: Partial<Omit<Supplier, 'id'>>): Promise<number> {
+export async function saveSupplier(id: number | null, draft: Partial<Omit<Supplier, 'id' | 'code'>>): Promise<number> {
   if (id === null) {
     const { data, error } = await supabase.from('suppliers').insert(draft).select('id').single();
     failOn('suppliers', error);

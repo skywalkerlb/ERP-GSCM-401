@@ -285,6 +285,11 @@ try {
     let placed = null;
     let postedSale = null;
     let legacyReplenishWrite = null;
+    let exemptReceipt = null;
+    let posUnits = 12;
+    let failStockAtPayment = false;
+    let freshStock = 12;
+    const suppliers = [{ id: 1, code: "SUP", name: "Test Supplier", is_active: true, terms_label: "Net 30", terms_days: 30, quoted_lead_time_days: 3 }];
     let managedCodes = [
       { id: '11111111-0000-4000-8000-000000000001', code: 'EMPGlazed', name: 'Employee Discount', percent: 20, is_active: true },
       { id: '11111111-0000-4000-8000-000000000002', code: 'BLKFRI25', name: 'Black Friday', percent: 25, is_active: true },
@@ -331,7 +336,25 @@ try {
         result = url.search.includes("kind=eq.shop")
           ? shops.slice(0, 2)
           : shops;
-      else if (name === "suppliers") result = [{ id: 1, code: "SUP", name: "Test Supplier", is_active: true, terms_label: "Net 30", terms_days: 30, quoted_lead_time_days: 3 }];
+      else if (name === "suppliers") {
+        const idFilter = url.searchParams.get("id");
+        if (req.method() === "POST") {
+          const draft = req.postDataJSON();
+          assert.equal(Object.hasOwn(draft, "code"), false);
+          const id = suppliers.length + 10;
+          const code = `SUP-${String(suppliers.length).padStart(5, "0")}`;
+          suppliers.push({ ...draft, id, code });
+          result = { id };
+        } else if (req.method() === "PATCH") {
+          const draft = req.postDataJSON();
+          assert.equal(Object.hasOwn(draft, "code"), false);
+          Object.assign(suppliers.find(supplier => idFilter === `eq.${supplier.id}`), draft);
+        } else if (idFilter) {
+          result = suppliers.find(supplier => idFilter === `eq.${supplier.id}`) ?? null;
+        } else {
+          result = suppliers;
+        }
+      }
       else if (name === "v_supplier_scorecard") result = [{ supplier_id: 2, code: "SUP2", name: "Second Supplier", po_count: 2, score: 70, rating: "replace", avg_actual_lead_days: 10, avg_quoted_lead_days: 7, amount_owed: 0, overdue_amount: 0 }, { supplier_id: 1, code: "SUP", name: "Test Supplier", terms_label: "Net 30", quoted_lead_time_days: 3, po_count: 2, score: 82, rating: "watch", on_time_rate: 0.5, fill_rate: 0.75, avg_actual_lead_days: 4, avg_quoted_lead_days: 3, amount_owed: 0, overdue_amount: 0, next_due_date: null }];
       else if (name === "purchase_orders" && url.searchParams.get("select") === "id,supplier_id,sent_on,quoted_lead_days") {
         assert.equal(url.searchParams.get("status"), 'in.(received,closed)');
@@ -364,10 +387,36 @@ try {
       }
       else if (name === "complete_sale") {
         postedSale = req.postDataJSON();
+        if (failStockAtPayment) {
+          posUnits = 0;
+          return route.fulfill({ status: 400, json: { message: "No Parent 1 left at Provo" }, headers: { "access-control-allow-origin": "*" } });
+        }
+        if (postedSale.p_tax_exemption_reason) {
+          posUnits -= 1;
+          exemptReceipt = {
+            id: 71, receipt_no: "RCPT-00071", channel: "pos", sold_at: new Date().toISOString(),
+            location_id: 1, locations: shops[0], subtotal: 2, discount_total: .4, total: 1.6,
+            tax_total: 0, tax_rate: 0, tax_exemption_reason: postedSale.p_tax_exemption_reason,
+            payment_method: "cash", tendered: 1.6, change_due: 0,
+            sale_lines: [{ id: 1, qty: 1, unit_price: 2, discount_amt: .4, line_net: 1.6, items: parents[0] }],
+          };
+          return route.fulfill({ json: { sale_id: 71, receipt_no: "RCPT-00071", total: 1.6 }, headers: { "access-control-allow-origin": "*" } });
+        }
         return route.fulfill({ status: 400, json: { message: "Test payment declined" }, headers: { "access-control-allow-origin": "*" } });
       }
+      else if (name === "sales") result = exemptReceipt;
+      else if (name === "get_checkout_stock")
+        result = parents.map(item => ({
+          item_id: item.id, stock_item_id: item.id === 2 ? 1 : item.id, condition: "fresh",
+          qty_per: 1, on_hand: freshStock, unreserved: item.id <= 2 ? posUnits : item.id === 5 ? 0 : freshStock,
+        }));
       else if (name === "app_settings") result = { day_old_markdown_pct: 0.5, default_tax_rate: 0.0725, business_name: "Glazed" };
-      else if (name === "v_item_availability") result = parents.map(item => ({ item_id: item.id, location_id: 1, on_hand: 100, on_hand_fresh: 100, on_hand_day_old: 0 }));
+      else if (name === "v_item_availability")
+        result = shops.flatMap(shop => parents.map(item => ({
+          ...item, item_id: item.id, location_id: shop.id, on_hand: shop.id === 1 ? 100 : 0,
+          on_hand_fresh: shop.id === 1 ? 100 : 0, on_hand_day_old: 0, available: shop.id === 1 ? 100 : 0,
+          reorder_point: 1, allocated: 0, backordered: 0, on_order: 0,
+        }))).filter(row => !url.searchParams.has("location_id") || url.searchParams.get("location_id") === `eq.${row.location_id}`);
       else if (name === "items") result = [...parents, component];
       else if (name === "bom_lines")
         result = parents.map((p) => ({
@@ -399,6 +448,13 @@ try {
       } else if (name === "auto_replenish") {
         legacyReplenishWrite = req.postDataJSON();
       }
+      else if (name === "sales_orders" && url.searchParams.get("id") === "eq.90")
+        result = {
+          id: 90, so_number: "ORD-00090", location_id: 1, locations: shops[0],
+          customers: { name: "Pickup customer" }, status: "placed", channel: "counter",
+          created_at: new Date().toISOString(), requested_for: new Date().toISOString(),
+          so_lines: parents.slice(0, 2).map(item => ({ id: item.id, item_id: item.id, qty: 8, qty_fulfilled: 0, unit_price: 2, items: item })),
+        };
       else if (name === "sales_orders")
         result = [
           {
@@ -561,6 +617,30 @@ try {
         await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-supplier-detail-${theme}.png`, fullPage: true });
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
+      for (const [index, theme] of ["light", "dark"].entries()) {
+        await page.goto(`${appOrigin}/suppliers`);
+        await page.getByRole("heading", { name: "Suppliers", exact: true }).waitFor();
+        if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+          await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
+        await page.getByRole("button", { name: "New supplier", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        const code = `SUP-${String(index + 1).padStart(5, "0")}`;
+        assert.equal(await dialog.getByLabel("Code", { exact: true }).count(), 0);
+        await dialog.getByRole("textbox", { name: /^Name/ }).fill("Same name supplier");
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-supplier-new-${theme}.png` });
+        await dialog.getByRole("button", { name: "Save supplier" }).click();
+        await page.getByRole("heading", { name: "Same name supplier", exact: true }).waitFor();
+        await page.getByText(code, { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Edit supplier" }).click();
+        const codeField = dialog.getByLabel("Code", { exact: true });
+        assert.equal(await codeField.inputValue(), code);
+        assert.equal(await codeField.isEditable(), false);
+        await dialog.getByRole("textbox", { name: /^Name/ }).fill(`Renamed supplier ${index + 1}`);
+        await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-supplier-edit-${theme}.png` });
+        await dialog.getByRole("button", { name: "Save supplier" }).click();
+        await page.getByRole("heading", { name: `Renamed supplier ${index + 1}`, exact: true }).waitFor();
+        await page.getByText(code, { exact: true }).waitFor();
+      }
       const stockLinks = await page.locator('nav[aria-label="Main"] a').allTextContents();
       assert.equal(stockLinks.indexOf("Discount Codes"), stockLinks.indexOf("Barcode Labels") + 1);
       await page.getByRole("link", { name: "Discount Codes", exact: true }).click();
@@ -595,6 +675,12 @@ try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${appOrigin}/pos`);
       await page.getByRole("button", { name: /^Add Parent 1/ }).click();
+      assert.equal(await page.getByRole("button", { name: /Add Parent 5.*sold out/ }).isDisabled(), true);
+      await page.getByRole("button", { name: /^Add Parent 2/ }).click();
+      await page.getByRole("spinbutton", { name: "Quantity of Parent 2", exact: true }).fill("12");
+      await page.getByText("Shares stock with another item in this sale").first().waitFor();
+      assert.equal(await page.getByRole("button", { name: /^Charge/ }).isDisabled(), true);
+      await page.getByRole("button", { name: "Remove Parent 2", exact: true }).click();
       await page.getByLabel("Percent Off", { exact: true }).fill("5");
       for (const [code, name, percent, total] of [["EMPGlazed", "Employee Discount", 20, "1.72"], ["BLKFRI25", "Black Friday", 25, "1.61"], ["DonutDay10", "National Donut Day", 10, "1.93"], ["WEEKEND15", "Weekend Special", 17.5, "1.77"]]) {
         await page.getByLabel("Discount Code", { exact: true }).fill(` ${code.toLowerCase()} `);
@@ -617,6 +703,10 @@ try {
       assert.equal(await page.getByRole("button", { name: /^Charge/ }).isDisabled(), true);
       await page.getByLabel("Discount Code", { exact: true }).fill("EMPGlazed");
       await page.getByLabel("Discount Code", { exact: true }).press("Enter");
+      await page.getByText("Employee Discount: 20% off", { exact: true }).waitFor();
+      await page.getByRole("checkbox", { name: "Sales tax exempt" }).check();
+      assert.equal(await page.getByRole("button", { name: "Charge $1.60", exact: true }).isDisabled(), true);
+      await page.getByRole("textbox", { name: /Exemption reason or reference/ }).fill("  Reference 42  ");
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         for (const theme of ["light", "dark"]) {
@@ -627,8 +717,43 @@ try {
         }
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.getByRole("button", { name: "Charge $1.60", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Complete sale", exact: true }).click();
+      await page.getByText("Tax exempt", { exact: true }).waitFor();
+      assert.equal(postedSale.p_tax_exemption_reason, "Reference 42");
+      await page.getByText("Reference 42", { exact: true }).waitFor();
+      await page.emulateMedia({ media: "print" });
+      assert.equal(await page.getByText("Reference 42", { exact: true }).isVisible(), false);
+      await page.emulateMedia({ media: null });
+      await page.goto(`${appOrigin}/pos`);
+      await page.getByRole("button", { name: /^Add Parent 1/ }).click();
+      assert.equal(await page.getByRole("checkbox", { name: "Sales tax exempt" }).isChecked(), false);
+      failStockAtPayment = true;
+      await page.getByRole("button", { name: "Charge $2.15", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Complete sale", exact: true }).click();
+      await page.getByRole("dialog").getByRole("alert").filter({ hasText: "No Parent 1 left at Provo" }).waitFor();
+      await page.getByRole("dialog").getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByText("Only 0 units available here", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("spinbutton", { name: "Quantity of Parent 1", exact: true }).inputValue(), "1");
+      assert.equal(await page.getByRole("button", { name: "Charge $2.15", exact: true }).isDisabled(), true);
+      await page.getByRole("checkbox", { name: "Sales tax exempt" }).check();
       await page.getByRole("button", { name: "Clear", exact: true }).click();
       assert.equal(await page.getByLabel("Discount Code", { exact: true }).inputValue(), "");
+      assert.equal(await page.getByRole("checkbox", { name: "Sales tax exempt" }).isChecked(), false);
+      await page.goto(`${appOrigin}/orders/90`);
+      await page.getByText("Shared stock is short", { exact: true }).first().waitFor();
+      assert.equal(await page.getByRole("button", { name: "Fulfill order", exact: true }).isDisabled(), true);
+      freshStock = 16;
+      await page.reload();
+      await page.getByRole("button", { name: "Fulfill order", exact: true }).click();
+      await page.getByRole("dialog", { name: "Fulfill ORD-00090" }).waitFor();
+      await page.goto(`${appOrigin}/inventory`);
+      const inventory = page.getByRole("table", { name: "Inventory by item and location" });
+      await inventory.getByText("Parent 1", { exact: true }).waitFor();
+      await page.getByRole("checkbox", { name: "Low stock only", exact: true }).check();
+      await page.getByText("Nothing is running low", { exact: true }).waitFor();
+      await page.getByRole("main").getByRole("combobox", { name: "Location", exact: true }).selectOption("2");
+      await inventory.getByText("Parent 1", { exact: true }).waitFor();
     } else {
       await page
         .getByRole("button", { name: "Add Parent 1 to cart" })
@@ -695,7 +820,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast/production/suppliers/discount management/POS" : "stock locations/pickup/order confirmation/error handling"} passed`,
+      `${role}: both themes and ${role === "manager" ? "BOM/driver/forecast/production/suppliers/discount management/POS exemptions and stockouts" : "stock locations/pickup/order confirmation/error handling"} passed`,
     );
     await context.close();
   }

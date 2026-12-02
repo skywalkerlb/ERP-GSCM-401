@@ -173,7 +173,7 @@ export default function ReceiptPage() {
               </div>
             )}
             <div>
-              <dt>Tax ({formatPct(sale.tax_rate, 2)})</dt>
+              <dt>{sale.tax_exemption_reason ? 'Tax exempt' : `Tax (${formatPct(sale.tax_rate, 2)})`}</dt>
               <dd>{formatMoney(sale.tax_total)}</dd>
             </div>
             <div className="is-total text-h3">
@@ -216,6 +216,12 @@ export default function ReceiptPage() {
                 <dt>Payment</dt>
                 <dd>{METHOD_LABEL[sale.payment_method] ?? sale.payment_method}</dd>
               </div>
+              {sale.tax_exemption_reason && (
+                <div>
+                  <dt>Exemption reason or reference</dt>
+                  <dd className="receipt__exemption">{sale.tax_exemption_reason}</dd>
+                </div>
+              )}
               {sale.sales_order_id && (
                 <div>
                   <dt>Order</dt>
