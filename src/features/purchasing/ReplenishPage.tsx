@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Alert, Button, Card, Checkbox, DataTable, EmptyState, PageHeader, Select, StatCard, StatusBadge, Toolbar,
+  Alert, Button, Card, Checkbox, DataTable, EmptyState, PageHeader, Select, Skeleton, SkeletonLines, StatCard, StatusBadge, Toolbar,
   type DataTableColumn,
 } from '@/components';
 import { STOCK_DOMAINS, toNumber, useAction } from '@/features/items/api';
@@ -16,8 +16,9 @@ import type { AutoReplenishPo, PurchasingNeed } from '@/types/domain';
 export default function ReplenishPage() {
   const production = useProductionLocations();
   if (production.error) return <ErrorAlert error={production.error} onRetry={() => void production.refetch()} />;
-  if (!production.loading && !production.defaultLocation) return <EmptyState icon="package" title="No production location" description="Set up an active production location to see purchasing needs." />;
-  return <LocationNeeds key={production.defaultLocation?.id} locationId={production.defaultLocation?.id ?? 0} locationName={production.defaultLocation?.name ?? ''} />;
+  if (production.loading) return <div className="gz-stack"><Skeleton variant="title" width="30%" /><SkeletonLines lines={4} /></div>;
+  if (!production.defaultLocation) return <EmptyState icon="package" title="No production location" description="Set up an active production location to see purchasing needs." />;
+  return <LocationNeeds key={production.defaultLocation.id} locationId={production.defaultLocation.id} locationName={production.defaultLocation.name} />;
 }
 
 function LocationNeeds({ locationId, locationName }: { locationId: number; locationName: string }) {

@@ -433,7 +433,10 @@ try {
           item_id: item.id, stock_item_id: item.id === 2 ? 1 : item.id, condition: "fresh",
           qty_per: 1, on_hand: freshStock, unreserved: item.id <= 2 ? posUnits : item.id === 5 ? 0 : freshStock,
         }));
-      else if (name === "app_settings") result = { day_old_markdown_pct: 0.5, default_tax_rate: 0.0725, business_name: "Glazed" };
+      else if (name === "app_settings") {
+        const settings = { id: 1, day_old_markdown_pct: 0.5, default_tax_rate: 0.0725, business_name: "Glazed" };
+        result = req.headers().accept?.includes("vnd.pgrst.object") ? settings : [settings];
+      }
       else if (name === "v_item_availability")
         result = shops.flatMap(shop => parents.map(item => ({
           ...item, item_id: item.id, location_id: shop.id, on_hand: shop.id === 1 ? 100 : 0,

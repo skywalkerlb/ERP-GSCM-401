@@ -4,6 +4,8 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-02 (17:35 UTC).** The Supabase timeout storm is resolved on the database side. From 16:20 to 17:28 UTC the persistent project logged 115 Postgres errors, all statement timeouts (57014). Migration 20261202000020 now reads local fresh stock directly instead of through `v_item_availability`, and it aggregates usage once per call. It is live on both projects with output identical to the old version. No PostgREST timeouts have occurred since 17:28. A frontend polling back-off is pushed to main for GitHub Pages.
+
 **2026-12-02.** Production-aware Auto-replenish is installed on persistent and demo Supabase. Both databases returned local purchasing suggestions under authenticated staff access.
 
 **2026-12-02.** The dashboard release is live on GitHub Pages (run 46925845370) and both hosted databases through 20261202000018. Team 8's weekly waste read returned $98.98 and 6.44%. All 20 final published-site desktop/mobile checks loaded all six figures. Median cold readiness was 1.23 seconds on desktop and 1.26 seconds on mobile.
@@ -11,11 +13,15 @@
 **2026-12-02.** Six-month supplier history is live and independently verified for all ten active Team 8 vendors. The approved June-November simulation reallocates 942 original imported purchases into 5,181 supplier-specific POs/receipts/bills, with all 60 supplier-month combinations populated. Quotes versus actual leads, on-time delivery, short-fill cancellations, terms, payment timing and fictional contacts are saved in native database records. Source totals remain $168,888.18 billed, $140,055.82 paid and $28,832.36 outstanding. Global stock, movement quantities/values/dates, current GL/AP/cash, receipt/P&L date totals and manual orders match the pre-apply snapshot. Staff scorecards show scores 75.1–96.9, on-time rates 60.85–96.07% and fill rates 86.41–99.49% using the existing rolling 180-day cohort.
 
 ## In-flight Work
+- Timeout back-off and the single-fetch Replenish load are pushed to main, and the Pages publish is running.
 - GitHub Pages publishes the purchasing frontend from main.
 - Dashboard and purchasing rollout verification is complete. Supplier-history source is on GitHub.
 - Earlier demand-based reorder-point work remains unapplied and must be rebased to the new supplier quotes/history. Quotes now use explicitly authorized fictional 1–5-day profiles.
 
 ## Next Steps
+- Recheck persistent Postgres error logs after the Pages publish; expect zero PostgREST 57014.
+- Consider moving the persistent project from Nano to Micro compute (RAM was at 75%); this is a billing decision for the user.
+- Follow-up: the realtime `purchasing`/`mrp` domains refresh on every `sale.` event, which amplifies load during busy POS periods.
 - Monitor purchasing reads during normal production planning.
 1. Compare the next incident-volume traffic window with the recorded production baseline.
 2. Preserve full originals, seven committing outputs/maps, source fingerprints, global comparisons and cash proof under ignored .env.supplier-history-backups/20261202/.
@@ -29,6 +35,18 @@ The incident-hour baseline was 140 REST statement timeouts and 122 REST 5xx in 3
 - Dashboard performance targets are met in the measured sample. There are no blocking dashboard or supplier-history questions. All inserted contact/performance values are explicitly simulated, not actual vendor commitments.
 
 ## Recent Changes
+### 2026-12-02: Stop Supabase timeout storm (Claude Code)
+- **What:** Applied 00020 to make `purchasing_needs` cheaper. Polled reads now back off after timeouts, and the Replenish page fetches once on load.
+- **Why:** User reported many Supabase errors. Logs showed 115 Postgres errors from 16:20 to 17:28 UTC, all 57014 statement timeouts. They spiked after the 00019 release. `purchasing_needs` was the top source (26), and heavy live profiling ran at the same time. Every open screen then kept re-polling failing reads every 30 seconds, so `_active_business_id`, scorecard, turnover and reorder reads timed out too.
+- **How:** Took over Codex's unapplied 00020 draft (confirmed by the user). It materializes usage, demand, pipeline and lead CTEs and drops the all-locations `v_item_availability` join. Applied it with its history row to demo first, then persistent. On the frontend, `src/lib/queryClient.ts` backs off to 2 and then 5 minutes after timeout errors and skips focus refetch while timed out. ReplenishPage waits for production locations before fetching.
+- **Files:** supabase/migrations/20261202000020_purchasing_read_performance.sql, src/lib/queryClient.ts, src/features/purchasing/ReplenishPage.tsx, scripts/verify/query_backoff.test.ts, scripts/verify/erp_browser.mjs fixture, README §4, PROGRESS and December archive.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A. Traced every timed-out RPC and view to its frontend callers and polling behavior.
+- **Rework:** Network failures ("Failed to fetch") still get one retry. Only Postgres statement timeouts skip it, and polling backs off for any timeout.
+- **Validation:** Before applying, the new body's md5 matched the old function for Provo, Orem and Salt Lake as postgres, and for Provo as an authenticated manager. After applying, the stored body matches the file, grants are unchanged and all md5 values still match. Warm authenticated calls took 110–180 ms. In a calm database, the other heavy reads took 60–130 ms (turnover 1.2 s). No PostgREST timeouts since 17:28 UTC. Typecheck, build and design lint passed, as did 4 new backoff tests and 138 JS tests. The full browser suite passed in both themes using local Chrome. Its manager `app_settings` mock now returns an array like the real API.
+- **Design review:** Replenish now shows the Glazed `Skeleton` and `SkeletonLines` while locations load. It adds no new styles and keeps one primary action. Design lint passed and the browser suite covered both themes. No deviations or new ds-exceptions.
+- **Follow-ups:** Publish to Pages and recheck logs. Compute upgrade and realtime domain fan-out are recorded in Next Steps.
+
 ### 2026-12-02: Release production-aware purchasing (Codex)
 - **What:** Installed migration 00019 in both Supabase projects for the GitHub Pages release.
 - **Why:** User requested deployment of production-aware Auto-replenish.
@@ -140,18 +158,6 @@ The incident-hour baseline was 140 REST statement timeouts and 122 REST 5xx in 3
 - **Validation:** Original quote values checked against private backup. Live commit and fresh SELECT verified Smith's Shop, preferred flag, $0.25 cost, pack 1, zero-day lead, matching planning supplier, ten active suppliers and 22 quote links. Planning verification used the normal database role because the restricted read role cannot call its date helper.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Assignment is live; no frontend deployment required.
-
-### 2026-12-02: Replace Team 8 supplier catalog (Codex)
-- **What:** Created ten requested suppliers and 21 preferred item mappings, historical supplier archival, deletion of the unused Flour Supplier and a two-vendor split of unsent PO-01104.
-- **Why:** User requested the supplied supplier/item list throughout the ERP and removal of other suppliers.
-- **How:** One guarded tenant-scoped transaction, generated supplier codes, copied current prices/packs/leads, preserved import markers and PO/AP history. Eggs remains unassigned pending clarification. Reviewed apply copy committed after workflow and staff-view assertions; the repository source defaults to rollback.
-- **Files:** scripts/admin/team8-replace-suppliers.sql, README, PROGRESS and December archive; private supplier backups.
-- **Preferences learned:** Exact ten-vendor mapping recorded in README §8.5.
-- **Correction sweep:** Checked item preferred IDs, quote links, purchasing, inventory, MRP/replenishment, supplier scorecards, open drafts and historical AP/report references.
-- **Rework:** Existing suppliers have historical references, so archive instead of cascading away documents. Capture effective legacy draft terms/leads before splitting.
-- **Validation:** Guarded rollback rehearsal and independent SQL/reference review passed. Optimized an initial hosted timeout and corrected a NULL-notes fingerprint predicate. The applied transaction verified supplier-document/stock/other-business hashes and ledger/sales count/value totals; all ten new supplier create/send/receive workflows and both split-draft sends passed inside rollback subtransactions. The old sent PO was received concurrently before apply and retained its current received state/AP bill. Staff-role checks passed before commit and in a fresh session: ten active suppliers/scorecards, 21 matching item links/planning mappings, two drafts totaling $3,542.50, two archived suppliers, Eggs unassigned and four refresh events. New suppliers correctly start unrated; historical AP remains in Finance. No UI/build tests needed for this data-only change.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** Live data change complete. Private before/apply/verification proofs are under ignored .env.supplier-backups/. Old lead-planning draft is intentionally blocked by its old-catalog guards; revise it before use. Eggs awaits assignment.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
