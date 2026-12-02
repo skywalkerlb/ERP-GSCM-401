@@ -41,6 +41,7 @@ try {
   }
   assert.ok(ready, 'Local MRP test server must start');
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox'], executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined) });
+  for (const theme of ['light', 'dark']) await verifySalesOrderLifecycle(browser, theme);
   for (const theme of ['light', 'dark']) {
     for (const scenario of ['no-demand', 'covered', 'no-components', 'shortage-shop', 'shortage-central', 'no-kitchen', 'no-shop', 'settings-error']) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -187,4 +188,159 @@ try {
 } finally {
   await browser?.close();
   server.kill();
+}
+
+async function verifySalesOrderLifecycle(browser, theme) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    // Realtime and cache expiry must not accidentally repair a missing local
+    // invalidation. Keep the same document alive through all route transitions.
+    await context.routeWebSocket('**/*', (socket) => socket.close());
+    await context.addInitScript(({ user, business, theme }) => {
+      localStorage.setItem('glazed-auth-v1', JSON.stringify({ access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ.test', refresh_token: 'test', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user }));
+      sessionStorage.setItem('glazed-business-v1', JSON.stringify(business));
+      localStorage.setItem('glazed.theme', theme);
+    }, { user, business, theme });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [], mutations = [], orders = [];
+    let mrpReads = 0;
+    let finishedStock = 30;
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route(api + '/**', async (route) => {
+      const request = route.request(), url = new URL(request.url());
+      const name = url.pathname.split('/').pop();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
+      let result = [];
+      const open = orders.filter((order) => order.status === 'placed');
+      if (name === 'user') result = user;
+      else if (name === 'list_business_memberships') result = [{ ...business, role: 'owner', home_location_id: 2 }];
+      else if (name === 'profiles') result = { ...business, user_id: user.id, role: 'owner', full_name: 'MRP lifecycle tester', home_location_id: 2 };
+      else if (name === 'locations') result = [location];
+      else if (name === 'app_settings') {
+        const settings = { id: 1, business_name: business.name, produce_at_shops: true, default_tax_rate: 0.0725, day_old_markdown_pct: 0.5 };
+        result = request.headers().accept?.includes('vnd.pgrst.object') ? settings : [settings];
+      } else if (name === 'items') result = url.searchParams.get('is_sellable') === 'eq.true' ? [parent] : [parent, component];
+      else if (name === 'customers') result = [{ id: 1, name: 'Lifecycle customer', kind: 'retail', email: null, phone: null, is_active: true }];
+      else if (name === 'item_costs') result = [{ item_id: 6, avg_cost: 1 }];
+      else if (name === 'item_suppliers') result = [{ item_id: 6, supplier_id: 1, unit_cost: 1, pack_size: 4, is_preferred: true }];
+      else if (name === 'bom_lines') result = [{ id: 1, parent_item_id: 1, component_item_id: 6, qty_per: 2 }];
+      else if (name === 'v_item_availability') result = [{ item_id: 1, location_id: 2, on_hand: finishedStock, on_hand_fresh: finishedStock, on_hand_day_old: 0, available: finishedStock - open.reduce((sum, order) => sum + order.so_lines[0].qty, 0), backordered: 0 }];
+      else if (name === 'sales_orders') {
+        const id = url.searchParams.get('id');
+        result = id ? orders.find((order) => order.id === Number(id.replace('eq.', ''))) ?? null
+          : url.searchParams.get('status') === 'eq.placed' ? open : orders;
+      } else if (name === 'so_lines') {
+        const ids = url.searchParams.get('so_id') || '';
+        result = orders.filter((order) => ids.includes(String(order.id))).flatMap((order) => order.so_lines);
+      } else if (name === 'mrp_weekly') {
+        mrpReads++;
+        const { p_start: start } = request.postDataJSON();
+        const date = (days) => new Date(Date.parse(start + 'T12:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+        const gross = open.reduce((sum, order) => sum + order.so_lines.reduce((qty, line) => qty + (line.qty - line.qty_fulfilled) * 2, 0), 0);
+        result = gross ? Array.from({ length: 4 }, (_, index) => ({ item_id: 6, sku: 'FLOUR', item_name: 'Bread flour', uom: 'lb', supplier_id: 1, supplier_name: 'Flour supplier', lead_time_days: 3, pack_size: 4,
+          week_no: index + 1, week_start: date(index * 7), week_end: date(index * 7 + 6), beginning_on_hand: index ? 1 : 5,
+          gross_req: index ? 0 : gross, scheduled_receipts: 0, net_req: index ? 0 : Math.max(0, gross - 5), planned_order_qty: index ? 0 : Math.ceil(Math.max(0, gross - 5) / 4) * 4,
+          projected_on_hand: 1, requirement_date: index ? null : date(0), order_by_date: index ? null : date(-3), is_expedite: !index,
+        })) : [];
+      } else if (name === 'create_sales_order') {
+        const args = request.postDataJSON();
+        mutations.push({ name, args });
+        assert.equal(request.headers()['x-business-id'], business.business_id);
+        assert.deepEqual(args.p_lines, [{ item_id: 1, qty: 6 }]);
+        const id = orders.length + 1;
+        orders.push({ id, so_number: `ORD-0000${id}`, status: 'placed', location_id: 2, customer_id: 1, channel: args.p_channel, requested_for: args.p_requested_for, created_at: new Date().toISOString(), fulfilled_at: null, closed_at: null,
+          customers: { name: 'Lifecycle customer', kind: 'retail' }, locations: location,
+          so_lines: [{ id, so_id: id, item_id: 1, qty: 6, qty_fulfilled: 0, unit_price: 2, items: parent }],
+        });
+        result = id;
+      } else if (name === 'fulfill_sales_order' || name === 'cancel_sales_order') {
+        const args = request.postDataJSON();
+        mutations.push({ name, args });
+        const order = orders.find((order) => order.id === args.p_so_id);
+        assert.ok(order && order.status === 'placed');
+        order.status = name === 'fulfill_sales_order' ? 'fulfilled' : 'cancelled';
+        if (name === 'fulfill_sales_order') {
+          assert.deepEqual(args.p_payment, { method: 'card' });
+          order.so_lines[0].qty_fulfilled = 6;
+          order.fulfilled_at = new Date().toISOString();
+          order.sale_id = 10;
+          finishedStock -= 6;
+          result = { sale_id: 10, receipt_no: 'RCPT-00010', total: 12.87 };
+        } else result = null;
+      }
+      return route.fulfill({ status: 200, headers, json: result });
+    });
+
+    await page.goto(app + '/orders');
+    await page.getByRole('heading', { name: 'Orders', exact: true }).waitFor();
+    await page.evaluate(async (base) => {
+      const { queryClient } = await import(base + '/src/lib/queryClient.ts');
+      queryClient.setQueryDefaults(['mrp'], { staleTime: Infinity, refetchInterval: false, refetchOnWindowFocus: false });
+      window.__mrpLifecycleDocument = 'same-document';
+    }, app);
+    const goToMrp = async () => {
+      await page.getByRole('link', { name: 'Material planning', exact: true }).click();
+      await page.getByRole('heading', { name: 'Material planning', exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__mrpLifecycleDocument), 'same-document', 'MRP lifecycle must preserve the client-side cache');
+    };
+    await goToMrp();
+    await page.getByRole('heading', { name: 'No Confirmed Demand Yet', exact: true }).waitFor();
+    const initialReads = mrpReads;
+
+    async function placeOrder(id) {
+      await page.getByRole('button', { name: 'New Sales Order', exact: true }).click();
+      await page.getByLabel('Customer', { exact: true }).selectOption('1');
+      await page.getByLabel('Add an item', { exact: true }).selectOption('1');
+      await page.getByRole('button', { name: 'Add item', exact: true }).click();
+      await page.getByRole('spinbutton', { name: 'Quantity of Donut', exact: true }).fill('6');
+      await page.getByRole('button', { name: 'Place order', exact: true }).click();
+      await page.waitForURL(app + `/orders/${id}`);
+      await page.getByRole('heading', { name: `ORD-0000${id}`, exact: true }).waitFor();
+      await goToMrp();
+      await page.getByRole('table', { name: 'Weekly plan for Bread flour', exact: true }).waitFor();
+      assert.ok(mrpReads > initialReads, 'Creating an order must invalidate the cached empty MRP query');
+      const grid = page.getByRole('table', { name: 'Weekly plan for Bread flour', exact: true });
+      const gross = grid.getByRole('row').filter({ hasText: 'Gross requirements' });
+      assert.match(await gross.innerText(), /12/, 'Six donuts at two pounds per donut must show twelve pounds gross');
+      assert.ok(await page.getByRole('button', { name: 'Create POs for planned orders', exact: true }).isEnabled());
+      await page.getByRole('button', { name: 'What drives this', exact: true }).click();
+      const drivers = page.getByRole('dialog');
+      await drivers.getByRole('link', { name: `ORD-0000${id}`, exact: true }).waitFor();
+      assert.match(await drivers.innerText(), /12/, 'Demand drivers must refresh together with the weekly report');
+      if (id === 2) assert.equal(await drivers.getByRole('link', { name: 'ORD-00001', exact: true }).count(), 0, 'Fulfilled order must not remain in cached demand drivers');
+      await drivers.getByRole('button', { name: 'Close', exact: true }).last().click();
+    }
+    async function openOrder(id) {
+      await page.getByRole('link', { name: 'Orders', exact: true }).click();
+      await page.getByRole('link', { name: `ORD-0000${id}`, exact: true }).click();
+      await page.getByRole('heading', { name: `ORD-0000${id}`, exact: true }).waitFor();
+    }
+    await placeOrder(1);
+    await openOrder(1);
+    await page.getByRole('button', { name: 'Fulfill order', exact: true }).click();
+    const payment = page.getByRole('dialog');
+    await payment.getByRole('tab', { name: 'Card', exact: true }).click();
+    await payment.getByRole('button', { name: 'Fulfill order', exact: true }).click();
+    await page.getByRole('button', { name: 'Close order', exact: true }).waitFor();
+    const beforeFulfilledReturn = mrpReads;
+    await goToMrp();
+    await page.getByRole('heading', { name: 'No Confirmed Demand Yet', exact: true }).waitFor();
+    assert.ok(mrpReads > beforeFulfilledReturn, 'Fulfillment must invalidate the cached MRP shortage');
+    assert.equal(finishedStock, 24, 'Fulfillment consumes the six stocked donuts');
+    assert.equal(await page.getByRole('table', { name: 'Weekly plan for Bread flour', exact: true }).count(), 0);
+    await placeOrder(2);
+    await openOrder(2);
+    await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel order', exact: true }).click();
+    await page.getByText('Cancelled', { exact: true }).first().waitFor();
+    const beforeCancelledReturn = mrpReads;
+    await goToMrp();
+    await page.getByRole('heading', { name: 'No Confirmed Demand Yet', exact: true }).waitFor();
+    assert.ok(mrpReads > beforeCancelledReturn, 'Cancellation must invalidate the cached MRP shortage');
+    assert.equal(finishedStock, 24, 'Cancelling does not consume additional finished stock');
+    assert.deepEqual(mutations.map(({ name }) => name), ['create_sales_order', 'fulfill_sales_order', 'create_sales_order', 'cancel_sales_order']);
+    assert.deepEqual(errors, []);
+    console.log(`PASS: MRP cached sales-order create/fulfill/cancel lifecycle without Realtime or expiry, ${theme}`);
+  } finally { await context.close(); }
 }

@@ -172,6 +172,7 @@ export function invalidateSelling(qc: QueryClient): void {
   for (const key of [
     queryKeys.sales.all,
     queryKeys.orders.all,
+    queryKeys.mrp.all,
     queryKeys.returns.all,
     queryKeys.inventory.all,
     queryKeys.catalog.all,
