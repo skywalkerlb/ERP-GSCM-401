@@ -6,7 +6,7 @@ import {
 } from '@/components';
 import { STOCK_DOMAINS, indexBy, toNumber, useAction, useItems, useSuppliers } from '@/features/items/api';
 import { ErrorAlert, ItemCell, ItemPicker, KeyValue, LateBadge, TimelinessBadge, plural } from '@/features/items/ui';
-import { usePurchaseOrders, type PoView } from '@/features/purchasing/api';
+import { useReceivingOrders, type PoView } from '@/features/purchasing/api';
 import { useLocations } from '@/hooks/useLocations';
 import { businessDate, daysBetween, formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { rpc } from '@/lib/rpc';
@@ -17,7 +17,7 @@ const openQty = (l: PoLine) => Math.max(0, toNumber(l.qty_ordered) - toNumber(l.
 export default function ReceivePage() {
   const toast = useToast();
   const [params] = useSearchParams();
-  const posQ = usePurchaseOrders();
+  const posQ = useReceivingOrders();
   const itemsQ = useItems();
   const suppliersQ = useSuppliers();
   const locationsQ = useLocations();

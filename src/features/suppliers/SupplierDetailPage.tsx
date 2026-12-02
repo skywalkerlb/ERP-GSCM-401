@@ -5,7 +5,7 @@ import { Badge, Button, Card, DataTable, EmptyState, MoneyCell, PageHeader, Skel
 import { fetchRows, indexBy, toNumber, useItemSuppliers, useItems, useScorecard, useSuppliers } from '@/features/items/api';
 import { ErrorAlert, ItemCell, KeyValue, RatingBadge, TimelinessBadge, plural } from '@/features/items/ui';
 import { PaymentDialog, type PayableBill } from '@/features/purchasing/PaymentDialog';
-import { poStatusKey, usePurchaseOrders, type PoView } from '@/features/purchasing/api';
+import { poStatusKey, useSupplierOrders, type OrderListRow } from '@/features/purchasing/api';
 import { businessDate, daysBetween, formatDate, formatMoney, formatNumber, formatPct, formatUnitCost } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import type { ApBill, PoReceipt } from '@/types/domain';
@@ -21,7 +21,7 @@ export default function SupplierDetailPage() {
   const scoreQ = useScorecard();
   const itemsQ = useItems();
   const suppliedQ = useItemSuppliers();
-  const posQ = usePurchaseOrders();
+  const posQ = useSupplierOrders(id);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState<PayableBill | null>(null);
 
@@ -33,10 +33,11 @@ export default function SupplierDetailPage() {
   const receiptsQ = useQuery({
     queryKey: queryKeys.suppliers.scope('receipts', { id }),
     enabled: Number.isFinite(id),
-    queryFn: async () => {
-      const poIds = (await fetchRows<{ id: number }>('purchase_orders', { columns: 'id', eq: { supplier_id: id } })).map((p) => p.id);
-      return fetchRows<PoReceipt>('po_receipts', { in: ['po_id', poIds], order: [['received_on']] });
-    },
+    queryFn: () => fetchRows<Pick<PoReceipt, 'po_id' | 'received_on'>>('po_receipts', {
+      columns: 'po_id,received_on,purchase_orders!inner(supplier_id)',
+      eq: { 'purchase_orders.supplier_id': id },
+      order: [['received_on'], ['id']],
+    }),
   });
 
   const itemMap = useMemo(() => indexBy(itemsQ.data, (i) => i.id), [itemsQ.data]);
@@ -87,7 +88,7 @@ export default function SupplierDetailPage() {
       <div className="gz-detail">
         <div className="gz-stack">
           <Card title="Purchase order history" subtitle="Expected against what actually arrived." padded={false}>
-            <DataTable<PoView>
+            <DataTable<OrderListRow>
               aria-label="Purchase order history" density="compact" rows={pos} loading={posQ.isLoading || receiptsQ.isLoading}
               onRowClick={(p) => navigate(`/purchasing/${p.id}`)} defaultSort={{ key: 'po_number', dir: 'desc' }}
               empty="No purchase orders for this supplier yet."
@@ -97,7 +98,7 @@ export default function SupplierDetailPage() {
                 { key: 'sent_on', header: 'Sent', render: (p) => <span className="gz-num">{formatDate(p.sent_on)}</span> },
                 { key: 'expected', header: 'Expected', render: (p) => <span className="gz-num">{formatDate(p.expected_on)}</span> },
                 { key: 'actual', header: 'Last received', render: (p) => <span className="gz-num">{formatDate(receiptSummary.get(p.id)?.last)}</span> },
-                { key: 'timely', header: 'Result', render: (p) => { const last = receiptSummary.get(p.id)?.last; return last ? <TimelinessBadge expectedOn={p.expected_on} receivedOn={last} /> : p.late ? <StatusBadge status="late" label={`${p.daysLate} days late`} /> : <span className="gz-muted">—</span>; } },
+                { key: 'timely', header: 'Result', render: (p) => { const last = receiptSummary.get(p.id)?.last; return last ? <TimelinessBadge expectedOn={p.expected_on} receivedOn={last} /> : p.days_late > 0 ? <StatusBadge status="late" label={`${p.days_late} days late`} /> : <span className="gz-muted">—</span>; } },
                 { key: 'lead', header: 'Lead time', align: 'right', render: (p) => { const first = receiptSummary.get(p.id)?.first; return first && p.sent_on ? `${daysBetween(p.sent_on, first)} of ${p.quoted_lead_days ?? supplier.quoted_lead_time_days} days` : '—'; } },
                 { key: 'fill', header: 'Filled', align: 'right', render: (p) => (p.status === 'draft' || p.ordered === 0 ? '—' : formatPct(p.received / p.ordered, 0)) },
                 { key: 'total', header: 'Total', align: 'right', render: (p) => <MoneyCell value={p.total} /> },

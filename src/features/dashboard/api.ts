@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { addDays, businessDate, dateRange, formatDate, startOfWeek } from '@/lib/format';
+import { addDays, businessDate, dateRange, formatDate } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { RpcError, reports } from '@/lib/rpc';
-import { lastMonthEnd, monthStart } from '@/features/reports/ReportFilters';
+import { useEventRefresh } from '@/hooks/useRealtimeInvalidation';
 import type { OnlineUser } from '@/hooks/usePresence';
-import type { AppEvent, SalesSummaryRow } from '@/types/domain';
+import type { AppEvent } from '@/types/domain';
 
 function fail(source: string, e: { message: string; code?: string }): never {
   throw new RpcError(source, e.message, { code: e.code });
@@ -14,146 +14,56 @@ function fail(source: string, e: { message: string; code?: string }): never {
 
 /* ------------------------------------------------------------------ sales today vs the same weekday last week */
 
-export interface TodaySales {
-  today: string;
-  lastWeek: string;
-  todayNet: number;
-  todayTickets: number;
-  /** Last week's same weekday, only the sales up to this time of day. */
-  lastWeekSoFar: number;
-  lastWeekFullDay: number;
-}
-
-/**
- * Net of discounts, before tax. Compares today so far with the same weekday last week up to the same time, so a
- * half-finished day is not set against a whole one.
- */
-export function useTodaySales() {
+export function useTodaySales(today: string) {
   return useQuery({
-    queryKey: queryKeys.sales.scope('dash-today'),
-    queryFn: async (): Promise<TodaySales> => {
-      const today = businessDate();
-      const lastWeek = addDays(today, -7);
-      const { data, error } = await supabase
-        .from('sales')
-        .select('business_date, sold_at, subtotal, discount_total, ticket_count')
-        .in('business_date', [today, lastWeek]);
-      if (error) fail('sales', error);
-      const cutoff = Date.now() - 7 * 86_400_000;
-      const out: TodaySales = { today, lastWeek, todayNet: 0, todayTickets: 0, lastWeekSoFar: 0, lastWeekFullDay: 0 };
-      for (const r of (data ?? []) as Array<{ business_date: string; sold_at: string; subtotal: number; discount_total: number; ticket_count: number }>) {
-        const net = Number(r.subtotal) - Number(r.discount_total);
-        if (r.business_date === today) {
-          out.todayNet += net;
-          out.todayTickets += Number(r.ticket_count);
-        } else {
-          out.lastWeekFullDay += net;
-          if (new Date(r.sold_at).getTime() <= cutoff) out.lastWeekSoFar += net;
-        }
-      }
-      return out;
+    queryKey: queryKeys.sales.scope('dash-today', { today }),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('dashboard_sales_today', { p_today: today }).single();
+      if (error) fail('dashboard_sales_today', error);
+      return data as { today: string; todayNet: number; lastWeekSoFar: number; lastWeekFullDay: number };
     },
   });
 }
 
 /* ------------------------------------------------------------------ gross margin month to date */
 
-export function useMarginMtd() {
+export function useDashboardFinancials(today: string) {
+  const refresh = useEventRefresh();
   return useQuery({
-    queryKey: queryKeys.finance.scope('dash-margin'),
+    ...refresh,
+    queryKey: queryKeys.finance.scope('dashboard-financials', { today }),
     queryFn: async () => {
-      const today = businessDate();
-      const from = monthStart(today);
-      const prevEnd = lastMonthEnd(today);
-      const prevFrom = monthStart(prevEnd);
-      const prevTo = [addDays(prevFrom, Number(today.slice(8)) - 1), prevEnd].sort()[0]!;
-      const [cur, prev] = await Promise.all([reports.pnl({ from, to: today }), reports.pnl({ from: prevFrom, to: prevTo })]);
-      const pick = (lines: typeof cur, key: string) => lines.find((l) => l.line_key === key)?.amount ?? null;
-      return {
-        margin: pick(cur, 'gross_margin_pct'),
-        prevMargin: pick(prev, 'gross_margin_pct'),
-        netSales: pick(cur, 'net_sales'),
-      };
-    },
-  });
-}
-
-/* ------------------------------------------------------------------ inventory value */
-
-export function useInventoryValue() {
-  return useQuery({
-    queryKey: queryKeys.inventory.scope('dash-value'),
-    queryFn: async () => {
-      const [current, prior] = await Promise.all([
-        supabase.rpc('gl_balance_on', { p_account: '1200', p_date: 'infinity' }),
-        supabase.rpc('gl_balance_on', { p_account: '1200', p_date: addDays(businessDate(), -7) }),
-      ]);
-      if (current.error) fail('gl_balance_on', current.error);
-      return { value: Number(current.data), weekAgo: prior.error || prior.data === null ? null : Number(prior.data) };
+      const { data, error } = await supabase.rpc('dashboard_financials', { p_today: today }).single();
+      if (error) fail('dashboard_financials', error);
+      return data as { margin: number | null; previous_margin: number | null; inventory: number; previous_inventory: number };
     },
   });
 }
 
 /* ------------------------------------------------------------------ orders */
 
-export function useOpenOrders() {
+export function useDashboardOrders(today: string) {
   return useQuery({
-    queryKey: queryKeys.orders.scope('dash-open'),
+    queryKey: queryKeys.orders.scope('dash-orders', { today }),
     queryFn: async () => {
-      const { data, error } = await supabase.from('sales_orders').select('id, requested_for, created_at').eq('status', 'placed');
-      if (error) fail('sales_orders', error);
-      const rows = (data ?? []) as Array<{ id: number; requested_for: string; created_at: string }>;
-      const today = businessDate();
-      const weekEnd = addDays(today, 7);
-      return {
-        open: rows.length,
-        dueSoon: rows.filter((r) => businessDate(r.requested_for) <= weekEnd).length,
-        newThisWeek: rows.filter((r) => Date.now() - new Date(r.created_at).getTime() <= 7 * 86_400_000).length,
-      };
-    },
-  });
-}
-
-/** Orders (not cancelled) wanted this Monday to Sunday, split by channel. */
-export function useWeekOrders() {
-  return useQuery({
-    queryKey: queryKeys.orders.scope('dash-week'),
-    queryFn: async () => {
-      const monday = startOfWeek(businessDate());
-      const sunday = addDays(monday, 6);
-      const { data, error } = await supabase
-        .from('sales_orders')
-        .select('id, channel, status, requested_for')
-        .gte('requested_for', `${addDays(monday, -1)}T00:00:00Z`)
-        .lt('requested_for', `${addDays(sunday, 2)}T00:00:00Z`)
-        .neq('status', 'cancelled');
-      if (error) fail('sales_orders', error);
-      const rows = ((data ?? []) as Array<{ channel: string; requested_for: string }>).filter((r) => {
-        const d = businessDate(r.requested_for);
-        return d >= monday && d <= sunday;
-      });
-      return { total: rows.length, catering: rows.filter((r) => r.channel === 'catering').length };
+      const { data, error } = await supabase.rpc('dashboard_orders', { p_today: today }).single();
+      if (error) fail('dashboard_orders', error);
+      return data as { open: number; dueSoon: number; newThisWeek: number; total: number; catering: number };
     },
   });
 }
 
 /* ------------------------------------------------------------------ waste this week */
 
-export function useWasteWeek() {
+export function useWasteWeek(today: string) {
+  const refresh = useEventRefresh();
   return useQuery({
-    queryKey: queryKeys.freshness.scope('dash-waste'),
+    ...refresh,
+    queryKey: queryKeys.freshness.scope('dash-waste', { today }),
     queryFn: async () => {
-      const today = businessDate();
-      const from = startOfWeek(today);
-      const [cur, prev] = await Promise.all([
-        reports.wasteReport({ from, to: today }),
-        reports.wasteReport({ from: addDays(from, -7), to: addDays(today, -7) }),
-      ]);
-      return {
-        pct: cur.summary.waste_pct_of_production_cost,
-        cost: cur.summary.waste_cost,
-        prevPct: prev.summary.waste_pct_of_production_cost,
-      };
+      const { data, error } = await supabase.rpc('dashboard_waste_week', { p_today: today }).single();
+      if (error) fail('dashboard_waste_week', error);
+      return data as { cost: number; pct: number | null; previous_pct: number | null };
     },
   });
 }
@@ -166,21 +76,27 @@ export interface TrendData {
 }
 
 export function useSalesTrend(shops: Array<{ id: number; name: string }>) {
+  const refresh = useEventRefresh();
+  const to = businessDate();
   const ids = shops.map((s) => s.id);
   return useQuery({
-    queryKey: queryKeys.sales.scope('dash-trend', { ids }),
+    ...refresh,
+    queryKey: queryKeys.sales.scope('dash-trend', { ids, to }),
     enabled: shops.length > 0,
     queryFn: async (): Promise<TrendData> => {
-      const to = businessDate();
       const from = addDays(to, -29);
-      const perShop = await Promise.all(shops.map((s) => reports.salesSummary({ from, to, grain: 'day', location: s.id })));
+      const { data, error } = await supabase.rpc('dashboard_net_sales', { p_from: from, p_to: to });
+      if (error) fail('dashboard_net_sales', error);
+      const amounts = new Map<string, number>();
+      for (const r of data as Array<{ business_date: string; location_id: number; net_sales: number }>) {
+        amounts.set(r.business_date + '/' + r.location_id, Number(r.net_sales));
+      }
       const days = dateRange(from, to);
       const rows = days.map((d) => {
         const row: Record<string, string | number> = { date: d, label: formatDate(d).replace(/, \d{4}$/, '') };
         let total = 0;
-        shops.forEach((s, i) => {
-          const hit = (perShop[i] ?? []).find((r: SalesSummaryRow) => r.period_start === d);
-          const v = hit ? hit.net_sales : 0;
+        shops.forEach((s) => {
+          const v = amounts.get(d + '/' + s.id) ?? 0;
           row[s.name] = v;
           total += v;
         });

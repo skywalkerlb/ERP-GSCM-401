@@ -1,55 +1,40 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Badge, Button, DataTable, EmptyState, MoneyCell, PageHeader, StatCard, StatusBadge, Tabs, Toolbar, type DataTableColumn,
+  Badge, Button, DataTable, EmptyState, MoneyCell, PageHeader, StatCard, StatusBadge, Tabs, Toolbar, Pagination, TextField, type SortState, type DataTableColumn,
 } from '@/components';
-import { indexBy, toNumber, useSuppliers } from '@/features/items/api';
+import { indexBy } from '@/features/items/api';
 import { ErrorAlert, sourceLabel } from '@/features/items/ui';
 import { useLocations } from '@/hooks/useLocations';
 import { formatDate, formatMoney, formatNumber, formatPct } from '@/lib/format';
-import { poStatusKey, useOpenBills, usePurchaseOrders, type PoView } from './api';
+import { ORDER_PAGE_SIZE, poStatusKey, useOrderCounts, useOrderPage, type OrderListRow, type OrderTab } from './api';
 
-type Tab = 'all' | 'draft' | 'sent' | 'received' | 'closed';
-
-const inTab = (po: PoView, tab: Tab): boolean => {
-  switch (tab) {
-    case 'draft': return po.status === 'draft';
-    case 'sent': return po.status === 'sent';
-    case 'received': return po.status === 'received';
-    case 'closed': return po.status === 'closed' || po.status === 'cancelled';
-    default: return true;
-  }
-};
+const defaultSort = (tab: OrderTab): SortState => tab === 'sent' ? { key: 'expected_on', dir: 'asc' } : { key: 'po_number', dir: 'desc' };
 
 export default function PurchasingPage() {
   const navigate = useNavigate();
-  const posQ = usePurchaseOrders();
-  const suppliersQ = useSuppliers();
+  const [tab, setTab] = useState<OrderTab>('sent');
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<SortState | null>(defaultSort('sent'));
+  useEffect(() => {
+    if (search.trim() === filter) return;
+    const timer = setTimeout(() => { setPage(0); setFilter(search.trim()); }, 200);
+    return () => clearTimeout(timer);
+  }, [search, filter]);
+  const posQ = useOrderPage(tab, page, sort, filter);
+  const countsQ = useOrderCounts();
+  const counts = countsQ.data;
+  const total = posQ.data?.total;
+  useEffect(() => {
+    if (total !== undefined) setPage(p => Math.min(p, Math.max(0, Math.ceil(total / ORDER_PAGE_SIZE) - 1)));
+  }, [total]);
   const locationsQ = useLocations();
-  const billsQ = useOpenBills();
-  const [tab, setTab] = useState<Tab>('sent');
-
-  const supplierMap = useMemo(() => indexBy(suppliersQ.data, (s) => s.id), [suppliersQ.data]);
-  const locMap = useMemo(() => indexBy(locationsQ.data, (l) => l.id), [locationsQ.data]);
-  const pos = useMemo(() => posQ.data ?? [], [posQ.data]);
-
-  const counts = useMemo(() => ({
-    all: pos.length,
-    draft: pos.filter((p) => inTab(p, 'draft')).length,
-    sent: pos.filter((p) => inTab(p, 'sent')).length,
-    received: pos.filter((p) => inTab(p, 'received')).length,
-    closed: pos.filter((p) => inTab(p, 'closed')).length,
-  }), [pos]);
-  const shown = useMemo(() => pos.filter((p) => inTab(p, tab)), [pos, tab]);
-
-  const sentValue = pos.filter((p) => p.status === 'sent').reduce((s, p) => s + toNumber(p.total), 0);
-  const lateCount = pos.filter((p) => p.late).length;
-  const owed = (billsQ.data ?? []).reduce((s, b) => s + toNumber(b.balance), 0);
-  const overdue = (billsQ.data ?? []).filter((b) => b.is_overdue).length;
-
-  const columns: DataTableColumn<PoView>[] = [
+  const locMap = useMemo(() => indexBy(locationsQ.data, l => l.id), [locationsQ.data]);
+  const columns: DataTableColumn<OrderListRow>[] = [
     { key: 'po_number', header: 'Purchase order', mono: true, sortable: true },
-    { key: 'supplier', header: 'Supplier', sortable: true, sortValue: (p) => supplierMap.get(p.supplier_id)?.name, render: (p) => <strong>{supplierMap.get(p.supplier_id)?.name ?? '—'}</strong> },
+    { key: 'supplier', header: 'Supplier', sortable: true, sortValue: (p) => p.supplier_name, render: (p) => <strong>{p.supplier_name ?? '—'}</strong> },
     { key: 'ship', header: 'Ship to', render: (p) => locMap.get(p.ship_to_location_id)?.name ?? '—' },
     {
       key: 'status', header: 'Status',
@@ -76,7 +61,7 @@ export default function PurchasingPage() {
       render: (p) => (
         <span className="gz-row" style={{ gap: 'var(--space-2)', flexWrap: 'nowrap' }}>
           <span className="gz-num">{p.expected_on ? formatDate(p.expected_on) : <span className="gz-muted">Set when sent</span>}</span>
-          {p.late && <StatusBadge status="late" label={`${p.daysLate} ${p.daysLate === 1 ? 'day' : 'days'} late`} />}
+          {p.days_late > 0 && <StatusBadge status="late" label={`${p.days_late} ${p.days_late === 1 ? 'day' : 'days'} late`} />}
         </span>
       ),
     },
@@ -99,32 +84,33 @@ export default function PurchasingPage() {
           </>
         }
       />
-      {(posQ.error || suppliersQ.error) && <ErrorAlert error={posQ.error ?? suppliersQ.error} onRetry={() => void posQ.refetch()} />}
+      {(posQ.error || countsQ.error) && <ErrorAlert error={posQ.error ?? countsQ.error} onRetry={() => { void posQ.refetch(); void countsQ.refetch(); }} />}
 
       <div className="gz-grid-stats">
-        <StatCard label="Drafts to send" value={formatNumber(counts.draft)} icon="edit" tint="lilac" caption="Created but not yet sent" />
-        <StatCard label="On order" value={formatMoney(sentValue)} icon="truck" tint="mint" caption={`${formatNumber(counts.sent)} open orders`} />
-        <StatCard label="Late deliveries" value={formatNumber(lateCount)} icon="clock" tint={lateCount ? 'butter' : 'mint'} caption="Past the expected date" />
-        <StatCard label="Owed to suppliers" value={formatMoney(owed)} icon="bank" tint="cocoa" caption={overdue ? `${formatNumber(overdue)} bills overdue` : 'Nothing overdue'} />
+        <StatCard label="Drafts to send" value={formatNumber(counts?.draft)} icon="edit" tint="lilac" caption="Created but not yet sent" />
+        <StatCard label="On order" value={formatMoney(counts?.sent_value)} icon="truck" tint="mint" caption={counts && `${formatNumber(counts.sent)} open orders`} />
+        <StatCard label="Late deliveries" value={formatNumber(counts?.late)} icon="clock" tint={counts?.late ? 'butter' : 'mint'} caption="Past the expected date" />
+        <StatCard label="Owed to suppliers" value={formatMoney(counts?.owed)} icon="bank" tint="cocoa" caption={counts && (counts.overdue ? `${formatNumber(counts.overdue)} bills overdue` : 'Nothing overdue')} />
       </div>
 
       <div>
         <Toolbar>
+          <TextField label="Search orders" value={search} onChange={event => setSearch(event.target.value)} placeholder="Order number or supplier" />
           <Tabs
-            aria-label="Purchase order status" value={tab} onChange={(v) => setTab(v as Tab)}
+            aria-label="Purchase order status" value={tab} onChange={(v) => { const next = v as OrderTab; setPage(0); setSort(defaultSort(next)); setTab(next); }}
             items={[
-              { value: 'all', label: 'All', count: counts.all },
-              { value: 'draft', label: 'Draft', count: counts.draft },
-              { value: 'sent', label: 'Order sent', count: counts.sent },
-              { value: 'received', label: 'Received', count: counts.received },
-              { value: 'closed', label: 'Closed', count: counts.closed },
+              { value: 'all', label: 'All', count: counts?.total_count },
+              { value: 'draft', label: 'Draft', count: counts?.draft },
+              { value: 'sent', label: 'Order sent', count: counts?.sent },
+              { value: 'received', label: 'Received', count: counts?.received },
+              { value: 'closed', label: 'Closed', count: counts?.closed },
             ]}
           />
         </Toolbar>
-        <DataTable<PoView>
-          aria-label="Purchase orders" columns={columns} rows={shown} loading={posQ.isLoading}
-          onRowClick={(p) => navigate(`/purchasing/${p.id}`)} defaultSort={{ key: tab === 'sent' ? 'expected_on' : 'po_number', dir: tab === 'sent' ? 'asc' : 'desc' }}
-          empty={
+        <DataTable<OrderListRow>
+          aria-label="Purchase orders" columns={columns} rows={posQ.data?.rows ?? []} loading={posQ.isLoading}
+          onRowClick={(p) => navigate(`/purchasing/${p.id}`)} sort={sort} onSortChange={next => { setSort(next); setPage(0); }}
+          empty={filter ? "No orders match your search." :
             <EmptyState
               icon="bag" title={tab === 'draft' ? 'No drafts waiting' : 'No purchase orders here yet'}
               description="Create one by hand, or let auto-replenish draft what the shop needs."
@@ -132,6 +118,7 @@ export default function PurchasingPage() {
             />
           }
         />
+        {total !== undefined && total > ORDER_PAGE_SIZE && <Pagination page={page} pageSize={ORDER_PAGE_SIZE} total={total} onPageChange={setPage} />}
       </div>
     </div>
   );

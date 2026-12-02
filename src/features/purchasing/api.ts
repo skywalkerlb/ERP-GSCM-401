@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchRows, toNumber } from '@/features/items/api';
 import { addDays, businessDate, daysBetween } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
-import { views } from '@/lib/rpc';
+import type { SortState } from '@/components/DataTable';
+import { supabase } from '@/lib/supabase';
+import { RpcError } from '@/lib/rpc';
 import type { ApBill, ApPayment, PoLine, PoReceipt, PoReceiptLine, PurchaseOrder } from '@/types/domain';
 
 export interface PoView extends PurchaseOrder {
@@ -36,18 +38,74 @@ export function poStatusKey(po: Pick<PoView, 'status' | 'partial'>): { status: s
   return { status: po.status };
 }
 
-export function usePurchaseOrders() {
+export type OrderTab = 'all' | 'draft' | 'sent' | 'received' | 'closed';
+export const ORDER_PAGE_SIZE = 25;
+export interface OrderListRow extends Pick<PurchaseOrder, 'id' | 'po_number' | 'status' | 'supplier_id' | 'ship_to_location_id' | 'created_on' | 'sent_on' | 'expected_on' | 'quoted_lead_days' | 'total' | 'source'> {
+  supplier_name: string;
+  ordered: number;
+  received: number;
+  partial: boolean;
+  days_late: number;
+}
+interface OrderCounts {
+  total_count: number; draft: number; sent: number; received: number; closed: number;
+  sent_value: number; late: number; owed: number; overdue: number;
+}
+const listColumns = 'id,po_number,status,supplier_id,supplier_name,ship_to_location_id,created_on,sent_on,expected_on,quoted_lead_days,total,source,ordered,received,partial,days_late';
+
+export function useOrderPage(tab: OrderTab, page: number, sort: SortState | null, search: string) {
   return useQuery({
-    queryKey: queryKeys.purchasing.list(),
-    queryFn: async (): Promise<PoView[]> => {
-      const [pos, lines] = await Promise.all([
-        fetchRows<PurchaseOrder>('purchase_orders', { order: [['id', false]] }),
-        fetchRows<PoLine>('po_lines', { order: [['id']] }),
-      ]);
-      const byPo = new Map<number, PoLine[]>();
-      for (const l of lines) byPo.set(l.po_id, [...(byPo.get(l.po_id) ?? []), l]);
-      const today = businessDate();
-      return pos.map((p) => decoratePo(p, byPo.get(p.id) ?? [], today));
+    queryKey: queryKeys.purchasing.list({ tab, page, sort, search }),
+    queryFn: async () => {
+      let q = supabase.from('v_purchase_order_list').select(listColumns, { count: 'exact' });
+      if (tab === 'closed') q = q.in('status', ['closed', 'cancelled']);
+      else if (tab !== 'all') q = q.eq('status', tab);
+      if (search) q = q.ilike('search_text', '%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+      if (sort) q = q.order(sort.key === 'supplier' ? 'supplier_name' : sort.key, { ascending: sort.dir === 'asc', nullsFirst: false });
+      const start = page * ORDER_PAGE_SIZE;
+      const { data, count, error } = await q.order('id', { ascending: false }).range(start, start + ORDER_PAGE_SIZE - 1);
+      if (page > 0 && error?.code === 'PGRST103') return { rows: [], total: 0 };
+      if (error) throw new RpcError('purchase orders', error.message, { code: error.code });
+      return { rows: (data ?? []) as unknown as OrderListRow[], total: count ?? 0 };
+    },
+  });
+}
+
+export function useOrderCounts() {
+  return useQuery({
+    queryKey: queryKeys.purchasing.scope('counts'),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('v_purchase_order_counts').select('*').single();
+      if (error) throw new RpcError('purchase order counts', error.message, { code: error.code });
+      return data as OrderCounts;
+    },
+  });
+}
+
+export function useSupplierOrders(id: number) {
+  return useQuery({
+    queryKey: queryKeys.purchasing.scope('supplier-orders', { id }), enabled: Number.isFinite(id),
+    queryFn: () => fetchRows<OrderListRow>('v_purchase_order_list', { columns: listColumns, eq: { supplier_id: id }, order: [['id', false]] }),
+  });
+}
+
+/** Receiving uses line-level outstanding quantities to match a barcode across open orders. */
+export function useReceivingOrders() {
+  return useQuery({
+    queryKey: queryKeys.purchasing.scope('receiving-orders'),
+    queryFn: async () => {
+      const orders = await fetchRows<PurchaseOrder>('purchase_orders', { eq: { status: 'sent' }, order: [['id', false]] });
+      const grouped = new Map<number, PoLine[]>();
+      for (let i = 0; i < orders.length; i += 100) {
+        const ids = orders.slice(i, i + 100).map(order => order.id);
+        const lines = await fetchRows<PoLine>('po_lines', { in: ['po_id', ids], order: [['id']] });
+        for (const line of lines) {
+          const bucket = grouped.get(line.po_id) ?? [];
+          bucket.push(line);
+          grouped.set(line.po_id, bucket);
+        }
+      }
+      return orders.map(order => decoratePo(order, grouped.get(order.id) ?? []));
     },
   });
 }
@@ -82,12 +140,7 @@ export function usePurchaseOrder(id: number) {
   });
 }
 
-export function useOpenBills(supplierId?: number) {
-  return useQuery({
-    queryKey: queryKeys.purchasing.scope('open-bills', { supplierId }),
-    queryFn: () => views.apOpenBills(supplierId ? { supplier_id: supplierId } : {}),
-  });
-}
+
 
 /** Item ids that already sit on a draft purchase order, mapped to the PO number. */
 export function useDraftItems() {

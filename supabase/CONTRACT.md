@@ -286,3 +286,9 @@ Catalog planning: migration `20261130000003` materializes capacity separately fr
 
 ## Purchase-order-specific terms
 Migration 20261202000014 adds nullable PO payment terms and lead override plus per-line quoted lead snapshots. New manager RPC create_purchase_order_with_terms preserves the original creation API and snapshots manual PO terms without changing supplier master data. Sending uses the PO override, then the saved line quote, then legacy supplier/item defaults. Receiving calculates AP due dates from the saved PO days; legacy POs retain their prior fallback. The migration is deployed on both real and demo backends.
+
+### Dashboard and purchasing reads
+
+Migrations 20261202000016 and 20261202000017 add caller-privileged dashboard summaries. The client passes the Denver business date to `dashboard_waste_week`, `dashboard_orders`, `dashboard_sales_today` and `dashboard_financials`. Weekly waste compares Monday through the selected day with the same weekdays last week. The percentage is null when production cost is zero. `dashboard_net_sales(p_from,p_to)` returns one JSON array of daily net sales by location, including refund days. The dashboard requests it when the chart enters the viewport.
+
+Purchasing pages, sorts and searches `v_purchase_order_list` on the server. `v_purchase_order_counts` provides business-wide tab counts, sent value, late deliveries and outstanding bills. Receiving reads lines for sent orders, and PO detail reads lines for the selected order. Inventory uses `v_inventory_valuation_difference` for its valuation comparison. Detailed finance and waste reports remain available through their original APIs.

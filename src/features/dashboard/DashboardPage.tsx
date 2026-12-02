@@ -1,11 +1,9 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { Button } from '@/components/Button';
 import { Alert } from '@/components/Alert';
 import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
-import { axisProps, chartColor, ChartTooltip, gridProps } from '@/components/charts';
-import { ChartCard } from '@/components/ChartCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon, type IconName } from '@/components/Icon';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,11 +14,11 @@ import { useItemAvailability, useReorderAnalysis } from '@/features/reports/api'
 import '@/features/reports/insights.css';
 import { useAuth } from '@/hooks/useAuth';
 import { useSelectedLocation } from '@/hooks/useLocations';
-import { businessDate, businessNowParts, daysBetween, formatDate, formatItemQty, formatMoney, formatNumber, formatPct, formatRelative, initials, sentenceCase } from '@/lib/format';
+import { businessDate, businessNowParts, daysBetween, formatDate, formatDateTime, formatItemQty, formatMoney, formatNumber, formatPct, formatRelative, initials, sentenceCase } from '@/lib/format';
 import { rpcErrorMessage } from '@/lib/rpc';
 import {
-  useActivityFeed, useInventoryValue, useLatePurchaseOrders, useMarginMtd, useMrpExpedites, useNow, useOnlineNow, useOpenOrders,
-  useSalesTrend, useTodaySales, useWasteWeek, useWeekOrders,
+  useActivityFeed, useDashboardFinancials, useLatePurchaseOrders, useMrpExpedites, useNow, useOnlineNow, useDashboardOrders,
+  useTodaySales, useWasteWeek,
 } from './api';
 import './dashboard.css';
 
@@ -41,29 +39,35 @@ function pctDelta(cur: number, base: number): Delta {
   return { delta: formatPct(Math.abs(d), 1), trend: d > 0.0005 ? 'up' : d < -0.0005 ? 'down' : 'flat' };
 }
 
-const compactMoney = (v: number | string) => formatMoney(Number(v), { compact: true });
+interface FigureQuery {
+  isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  dataUpdatedAt: number;
+  refetch: () => Promise<unknown>;
+}
+const SalesTrendCard = lazy(() => import('./SalesTrendCard'));
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const { shops } = useSelectedLocation();
   const now = useNow();
 
-  const sales = useTodaySales();
-  const margin = useMarginMtd();
-  const value = useInventoryValue();
-  const open = useOpenOrders();
-  const week = useWeekOrders();
+  const today = businessDate(now);
+  const sales = useTodaySales(today);
+  const financials = useDashboardFinancials(today);
+  const open = useDashboardOrders(today);
   const reorder = useReorderAnalysis();
-  const waste = useWasteWeek();
+  const waste = useWasteWeek(today);
 
   const hour = businessNowParts(now).hour;
-  const catering = week.data?.catering ?? 0;
-  const lead = week.isLoading
+  const catering = open.data?.catering ?? 0;
+  const lead = open.isLoading
     ? 'here is how the shops are doing'
     : catering > 0
       ? `${formatNumber(catering)} catering ${catering === 1 ? 'order' : 'orders'} this week`
-      : week.data && week.data.total > 0
-        ? `${formatNumber(week.data.total)} ${week.data.total === 1 ? 'order' : 'orders'} this week`
+      : open.data && open.data.total > 0
+        ? `${formatNumber(open.data.total)} ${open.data.total === 1 ? 'order' : 'orders'} this week`
         : sales.data
           ? `${formatMoney(sales.data.todayNet)} in sales so far today`
           : 'here is how the shops are doing';
@@ -76,48 +80,56 @@ export default function DashboardPage() {
       : `no sales last ${weekdayName(s.today)}`
     : undefined;
 
-  const m = margin.data;
+  const m = financials.data;
   const marginDelta: Delta =
-    m && m.margin !== null && m.prevMargin !== null
-      ? { delta: `${formatNumber(Math.abs(m.margin - m.prevMargin), 1)} pts`, trend: m.margin - m.prevMargin > 0.05 ? 'up' : m.margin - m.prevMargin < -0.05 ? 'down' : 'flat' }
+    m && m.margin !== null && m.previous_margin !== null
+      ? { delta: `${formatNumber(Math.abs(m.margin - m.previous_margin), 1)} pts`, trend: m.margin - m.previous_margin > 0.05 ? 'up' : m.margin - m.previous_margin < -0.05 ? 'down' : 'flat' }
       : {};
 
-  const v = value.data;
-  const valueDelta: Delta = v && v.weekAgo !== null && v.weekAgo !== 0 ? pctDelta(v.value, v.weekAgo) : {};
+  const v = financials.data;
+  const valueDelta: Delta = v && v.previous_inventory !== null && v.previous_inventory !== 0 ? pctDelta(v.inventory, v.previous_inventory) : {};
 
   const lowCount = (reorder.data ?? []).filter((r) => r.below_rop).length;
   const lateCount = (reorder.data ?? []).filter((r) => r.urgency === 'late').length;
 
   const w = waste.data;
   const wasteDelta: Delta =
-    w && w.pct !== null && w.prevPct !== null
-      ? { delta: `${formatNumber(Math.abs(w.pct - w.prevPct), 1)} pts ${w.pct <= w.prevPct ? 'lower' : 'higher'}`, trend: 'flat' }
+    w && w.pct !== null && w.previous_pct !== null
+      ? { delta: `${formatNumber(Math.abs(w.pct - w.previous_pct), 1)} pts ${w.pct <= w.previous_pct ? 'lower' : 'higher'}`, trend: 'flat' }
       : {};
 
-  const stats = [
-    { key: 'sales', loading: sales.isLoading, props: { label: 'Sales today', icon: 'receipt', value: formatMoney(s?.todayNet ?? 0), caption: salesCaption, ...(s && salesCmp > 0 ? pctDelta(s.todayNet, salesCmp) : {}) } },
-    { key: 'margin', loading: margin.isLoading, props: { label: 'Gross margin, month to date', icon: 'chart', tint: 'mint', value: formatPct(m?.margin, 1, { scale: 'percent' }), caption: m?.prevMargin != null ? `vs ${formatPct(m.prevMargin, 1, { scale: 'percent' })} same days last month` : 'no sales yet this month', ...marginDelta } },
-    { key: 'value', loading: value.isLoading, props: { label: 'Inventory value', icon: 'box', tint: 'cocoa', value: formatMoney(v?.value), caption: v?.weekAgo != null ? `vs ${formatMoney(v.weekAgo)} a week ago` : 'GL account 1200', ...valueDelta } },
-    { key: 'orders', loading: open.isLoading, props: { label: 'Open orders', icon: 'clipboard', tint: 'lilac', value: formatNumber(open.data?.open ?? 0), delta: open.data ? `${formatNumber(open.data.newThisWeek)} placed this week` : undefined, trend: 'flat', caption: open.data ? `${formatNumber(open.data.dueSoon)} due in 7 days` : undefined } },
-    { key: 'low', loading: reorder.isLoading, props: { label: 'Low-stock items', icon: 'alert', tint: 'butter', value: formatNumber(lowCount), delta: lateCount > 0 ? `${formatNumber(lateCount)} already late to order` : 'none late to order', trend: 'flat', caption: 'at or below reorder point' } },
-    { key: 'waste', loading: waste.isLoading, props: { label: 'Waste this week', icon: 'leaf', value: formatPct(w?.pct, 1, { scale: 'percent' }), caption: w ? `${formatMoney(w.cost)} of production cost${w.prevPct != null ? `, last week ${formatPct(w.prevPct, 1, { scale: 'percent' })}` : ''}` : undefined, ...wasteDelta } },
-  ] as Array<{ key: string; loading: boolean; props: StatCardProps }>;
+  const stats: Array<{ key: string; props: StatCardProps; query: FigureQuery }> = [
+    { key: 'sales', query: sales, props: { label: 'Sales today', icon: 'receipt', value: formatMoney(s?.todayNet), caption: salesCaption, ...(s && salesCmp > 0 ? pctDelta(s.todayNet, salesCmp) : {}) } },
+    { key: 'margin', query: financials, props: { label: 'Gross margin, month to date', icon: 'chart', tint: 'mint', value: formatPct(m?.margin, 1, { scale: 'percent' }), caption: m?.previous_margin != null ? `vs ${formatPct(m.previous_margin, 1, { scale: 'percent' })} same days last month` : m ? m.margin == null ? 'No net sales this month' : 'No prior margin to compare' : undefined, ...marginDelta } },
+    { key: 'value', query: financials, props: { label: 'Inventory value', icon: 'box', tint: 'cocoa', value: formatMoney(v?.inventory), caption: v?.previous_inventory != null ? `vs ${formatMoney(v.previous_inventory)} a week ago` : 'GL account 1200', ...valueDelta } },
+    { key: 'orders', query: open, props: { label: 'Open orders', icon: 'clipboard', tint: 'lilac', value: formatNumber(open.data?.open), delta: open.data ? `${formatNumber(open.data.newThisWeek)} placed this week` : undefined, trend: 'flat', caption: open.data ? `${formatNumber(open.data.dueSoon)} due in 7 days` : undefined } },
+    { key: 'low', query: reorder, props: { label: 'Low-stock items', icon: 'alert', tint: 'butter', value: formatNumber(reorder.data ? lowCount : undefined), delta: !reorder.data ? undefined : lateCount > 0 ? `${formatNumber(lateCount)} already late to order` : 'none late to order', trend: 'flat', caption: 'at or below reorder point' } },
+    { key: 'waste', query: waste, props: { label: 'Waste this week', icon: 'leaf', value: formatPct(w?.pct, 1, { scale: 'percent' }), caption: w && w.pct == null ? `${formatMoney(w.cost)} waste. No production cost recorded this week.` : w ? `${formatMoney(w.cost)} of production cost${w.previous_pct != null ? `, last week ${formatPct(w.previous_pct, 1, { scale: 'percent' })}` : ''}` : undefined, ...wasteDelta } },
+  ];
 
-  const hasError = [sales, margin, value, open, week, reorder, waste].find((q) => q.isError);
+  const headlinesReady = stats.every(card => !card.query.isLoading);
 
   return (
     <>
       <PageHeader title="Dashboard" breadcrumb={[{ label: 'Insights' }, { label: 'Dashboard' }]} />
       <div className="gz-stack">
         <h2 className="text-display ins-greeting">{`${greeting(hour)} — ${lead}`}</h2>
-        {hasError && <Alert tone="danger" title="Some figures could not load">{rpcErrorMessage(hasError.error)} They retry on their own every 30 seconds.</Alert>}
         <div className="ins-grid-6">
-          {stats.map((c) => (c.loading ? <div key={c.key} className="gz-stat"><SkeletonLines lines={3} /></div> : <StatCard key={c.key} {...c.props} />))}
+          {stats.map(({ key, props, query }) => query.isLoading ? (
+            <div key={key} className="gz-stat"><SkeletonLines lines={3} /></div>
+          ) : query.isError ? (
+            <div key={key} className="gz-stack gz-stack--sm">
+              <StatCard {...props} />
+              <Alert tone="warning" title="Could not refresh this figure" action={<Button size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>}>
+                {query.dataUpdatedAt ? `Last updated ${formatDateTime(query.dataUpdatedAt)}.` : 'Try again to load the latest figure.'}
+              </Alert>
+            </div>
+          ) : <StatCard key={key} {...props} />)}
         </div>
         <div className="ins-split">
           <div className="gz-stack">
-            <SalesTrendCard shops={shops.map((x) => ({ id: x.id, name: x.name }))} />
-            <NeedsAttention reorderLoading={reorder.isLoading} />
+            <WhenVisible ready={headlinesReady} chart><SalesTrendCard shops={shops.map((x) => ({ id: x.id, name: x.name }))} /></WhenVisible>
+            <WhenVisible ready={headlinesReady}><NeedsAttention reorderLoading={reorder.isLoading} /></WhenVisible>
           </div>
           <div className="gz-stack">
             <ActivityCard now={now} />
@@ -131,37 +143,22 @@ export default function DashboardPage() {
 
 /* ------------------------------------------------------------------ sales trend */
 
-function SalesTrendCard({ shops }: { shops: Array<{ id: number; name: string }> }) {
-  const q = useSalesTrend(shops);
-  const rows = q.data?.rows ?? [];
-  const total = rows.reduce((sum, r) => sum + Number(r.total), 0);
-  const names = q.data?.shops.map((x) => x.name) ?? [];
-  const columns = [
-    { key: 'label', header: 'Day' },
-    ...names.map((n) => ({ key: n, header: n, align: 'right' as const, render: (r: Record<string, string | number>) => formatMoney(Number(r[n] ?? 0)) })),
-    { key: 'total', header: 'All shops', align: 'right' as const, render: (r: Record<string, string | number>) => formatMoney(Number(r.total)) },
-  ];
-  return (
-    <ChartCard
-      title="Net sales, last 30 days"
-      subtitle="By shop. Net of discounts and returns, before tax."
-      summary={`${formatMoney(total)} across ${names.length} shops`}
-      loading={q.isLoading || (shops.length === 0)}
-      empty={!q.isLoading && shops.length > 0 && total === 0 ? 'No sales in the last 30 days.' : undefined}
-      table={{ columns, rows, rowKey: 'date' }}
-    >
-      <LineChart data={rows}>
-        <CartesianGrid {...gridProps} />
-        <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
-        <YAxis {...axisProps} tickFormatter={compactMoney} />
-        <Tooltip content={<ChartTooltip valueFormatter={(val) => formatMoney(Number(val))} />} />
-        <Legend />
-        {names.map((n, i) => (
-          <Line key={n} type="monotone" dataKey={n} name={n} stroke={chartColor(i)} strokeWidth={2} dot={false} />
-        ))}
-      </LineChart>
-    </ChartCard>
-  );
+function WhenVisible({ ready, children, chart = false }: { ready: boolean; children: ReactNode; chart?: boolean }) {
+  const element = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ready || visible || !element.current) return;
+    if (!window.IntersectionObserver) { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    });
+    observer.observe(element.current);
+    return () => observer.disconnect();
+  }, [ready, visible]);
+  const placeholder = chart
+    ? <Card title="Net sales, last 30 days"><div className="gz-chart gz-chart--md gz-chart--loading" role="status" aria-label="Loading sales chart" /></Card>
+    : <Card><SkeletonLines lines={5} /></Card>;
+  return <div ref={element}>{visible ? <Suspense fallback={placeholder}>{children}</Suspense> : placeholder}</div>;
 }
 
 /* ------------------------------------------------------------------ needs attention */
@@ -234,15 +231,17 @@ function NeedsAttention({ reorderLoading }: { reorderLoading: boolean }) {
     ];
   }, [late.data, late.isLoading, expedites.data, expedites.isLoading, reorder.data, reorder.isLoading, reorderLoading, ap.data, ap.isLoading, avail.data, avail.isLoading, today]);
 
-  const loading = groups.every((g) => g.loading);
+  const failed = [late, expedites, reorder, ap, avail].filter(q => q.isError);
+  const loading = groups.some((g) => g.loading);
   const total = groups.reduce((sum, g) => sum + g.items.length, 0);
   const nonEmpty = groups.filter((g) => g.items.length > 0);
 
   return (
     <Card title="Needs attention" subtitle="Each item opens the screen where you can fix it." actions={total > 0 ? <Badge tone="warning">{`${total} open`}</Badge> : undefined}>
-      {loading ? (
+      {failed.length > 0 && <Alert tone="warning" title="Some attention items could not load" action={<Button size="sm" onClick={() => failed.forEach(q => void q.refetch())}>Retry</Button>} />}
+      {loading && !total ? (
         <SkeletonLines lines={5} />
-      ) : nonEmpty.length === 0 ? (
+      ) : !total && failed.length ? null : nonEmpty.length === 0 ? (
         <EmptyState icon="checkCircle" title="Nothing needs attention" description="No late purchase orders, low stock or overdue bills right now." />
       ) : (
         <div className="gz-stack gz-stack--sm">

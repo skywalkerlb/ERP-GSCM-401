@@ -10,7 +10,7 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { useLocations } from '@/hooks/useLocations';
 import { formatDate, formatMoney, formatNumber, formatItemQty } from '@/lib/format';
 import type { ItemAvailability, ItemType, Uom } from '@/types/domain';
-import { useAvailability, useGlCheck, useValuation } from './api';
+import { useAvailability, useValuationDifference, useValuation } from './api';
 
 type StockState = 'ok' | 'low' | 'out';
 
@@ -42,7 +42,7 @@ export default function InventoryPage() {
   const toast = useToast();
   const avail = useAvailability();
   const valuation = useValuation();
-  const glCheck = useGlCheck();
+  const glCheck = useValuationDifference();
   const locationsQ = useLocations();
   const itemsQ = useItems();
 
@@ -125,7 +125,7 @@ export default function InventoryPage() {
   const backorderedCount = rows.filter((r) => r.backordered > 0).length;
   const onOrderCount = rows.filter((r) => r.onOrder > 0).length;
   const gl = glCheck.data;
-  const glTied = gl ? Math.abs(toNumber(gl.valuation_vs_gl)) < 0.005 : null;
+  const glTied = gl !== undefined ? Math.abs(gl) < 0.005 : null;
 
   const columns = useMemo<DataTableColumn<GridRow>[]>(() => {
     const locCols: DataTableColumn<GridRow>[] = locations

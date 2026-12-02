@@ -4,24 +4,37 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02.** The shared camera fix is live in Pages run 46918908106. Migration 20261202000015 is verified on both hosted databases. This release publishes the client timeout fixes through GitHub Pages.
+**2026-12-02.** Dashboard and purchasing read models and ledger indexes are deployed through migration 20261202000017 on persistent and demo Supabase. Team 8's authenticated waste and finance reads passed the three-second budget. The frontend release includes the prior camera fix and adds independent dashboard recovery and paged purchasing.
 
 **2026-12-02.** The requested ten-supplier catalog is live for Glazed Team 8 on the persistent backend, with all 22 purchased items linked and preferred consistently in purchasing, inventory and planning. Simulated suppliers 16/17 are inactive to retain PO/AP history; unused Flour Supplier 20 is deleted. PO-01104 now belongs to Webb Family Farm ($2,926.50); Spiced Incorp. has PO-01105 ($616). Combined quantities/value are preserved. Eggs is assigned to Smith's Shop following the user's clarification. Existing quotes, other item settings, stock, ledger and historical documents are preserved.
 
 ## In-flight Work
-- Supplier replacement and Eggs assignment are live and recorded on GitHub. The item-history index is ready and valid in both environments.
+- Frontend publication and same-device before/after dashboard measurements are in progress.
 - The prior ingredient planning proposal remains unapplied and must be rebased to the new supplier catalog before use.
 
 ## Next Steps
-- Compare similarly busy traffic after rollout with 140 REST statement timeouts, 122 REST 5xx, 532 membership reads and 39 full reconciliations across 3,299 REST requests (Dec 2, 07:28–08:28 Mountain).
+- Check live dashboard readiness and compare similarly busy traffic after rollout with 140 REST statement timeouts, 122 REST 5xx, 532 membership reads and 39 full reconciliations across 3,299 REST requests (Dec 2, 07:28–08:28 Mountain).
 1. Check the printed Team 8 sheet with a physical phone camera.
 2. Resolve the separate lead-time choice and rebase ingredient demand planning to the ten-supplier catalog before applying it.
 3. Retain private supplier, inventory and finance backups. Product photos and SMTP remain follow-ups.
 
 ## Open Questions for the User
-- Use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
+- Dashboard performance work has no outstanding product decisions. For ingredient planning, use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
 
 ## Recent Changes
+### 2026-12-02: Fix dashboard startup and narrow ERP reads (Codex)
+- **What:** Replaced detailed waste, margin and per-shop trend reads with business-scoped summaries. Deferred chart code and secondary panels. Added per-figure recovery, server paging and search in Purchasing, limited receiving line reads, and simplified inventory and supplier queries.
+- **Why:** The Waste this week card timed out on load. Two of ten cold desktop/mobile baseline loads failed to show all six figures within 18 seconds. Unfiltered PO line reads also increased background work.
+- **How:** Compare both waste periods in one ledger read. Compute inventory history from its current balance and recent movements. Aggregate scorecard receipts and quantities per eligible order. Keep full reports available for drill-down.
+- **Files:** Migrations 00016–00017, dashboard, purchasing, receiving, inventory, suppliers, realtime topics, browser and SQL verification, Supabase contract and README.
+- **Preferences learned:** None.
+- **Correction sweep:** Traced dashboard, supplier, purchasing and receiving callers. Checked the finance and checkout paths separately.
+- **Rework:** Production smoke testing exposed a three-second timeout on the first financial summary. Added tenant-scoped ledger indexes and bounded journal-date joins before frontend publication. Browser testing caught a search-debounce page reset and a malformed inventory fixture.
+- **Validation:** Read-only equivalence checks passed for current and empty periods, financial balances, shop/day sales, purchase orders, inventory differences and supplier scores. Business isolation and stock/checkout suites passed. Ten minutes of five concurrent local workflows completed 592 iterations with zero errors. Production verification returned waste in 138 ms and financials in 115 ms. All 138 JavaScript and 13 TypeScript tests, build and design lint passed.
+- **Design review:** Used Glazed inputs, pagination, warning alerts, secondary Retry buttons and existing focus styles. Purchasing retains one primary action. Checked labeled search, chart loading status and keyboard-accessible controls. No deviations or new ds-exceptions.
+- **Rollout:** Verified recorded SQL and caller permissions on both Supabase projects. Verified the three indexes are ready and valid on both.
+- **Follow-ups:** Verify published dashboard timings and compare incident rates under similar real traffic.
+
 ### 2026-12-02: Reduce database timeouts (Codex)
 - **What:** Reduced recurring reads for memberships, finance and ledger history. Added a tenant/item history index and an order status recheck after failed fulfillment.
 - **Why:** 140 REST statements timed out in the incident hour. Six Auth errors occurred in the same window.
@@ -44,7 +57,7 @@
 - **Correction sweep:** Scan or Search, POS, stock item pickers and receipt returns use the shared camera. Catalog codes and item IDs were verified with read-only queries.
 - **Rework:** A browser regression exposed that a clipped neighbor can interrupt a centered label. The decoder tries narrower centered windows before it expands to the full guide. Integrated the latest supplier documentation and scripts from GitHub main.
 - **Validation:** Reproduced Milk and Sprinkles wrong-neighbor reads with the old decoder. The new decoder matched all 29 live Team 8 item IDs at original size and 640-pixel guide width. Production build, typecheck, design lint, 136 JavaScript tests and the full Pages-prefix browser suite passed. Camera tests verified correct ledger/cart item, off-guide and ambiguous labels, repeat receiving, receipt lookup and stream cleanup in both themes. Pages run 46918908106 succeeded and the published scanner passed the same camera browser checks with mocked database requests.
-- **Design review:** Reviewed the guide, Glazed dialog, labeled input and focus behavior at desktop light and mobile dark sizes. No design exceptions.
+- **Design review:** Full design lint passed. Verified Glazed components and tokens, dialog action hierarchy, warning colors and sentence-case copy. Browser checks confirmed accessible labels, visible keyboard focus and focus cycling in desktop light and mobile dark themes. No deviations or new `ds-exception` entries.
 - **Follow-ups:** Check the printed sheet with a physical phone camera.
 
 ### 2026-12-02: Publish supplier catalog updates (Codex)
@@ -130,18 +143,6 @@
 - **Validation:** Implementation build/typecheck/design lint, all 132 JS tests, full both-theme/mobile browser suite and demo migration/receipt-bill rollback tests passed. Exact release build/typecheck/design lint and 132 JS tests passed. PO migration deployed demo then real; post-deployment receipt/bill/role/tenant rollback suites pass on both. Exact-release Pages-prefix browser run passed in both themes, including saved PO details/print and all existing role/workflow checks.
 - **Design review:** Glazed components/tokens, one primary action, labels/focus and 390/1440px Summary screenshots reviewed. Requested Title Case is the documented exception.
 - **Follow-ups:** Push main and verify Pages/live assets. Private pre-deployment PO function backups are in the original checkout’s ignored .env.po-terms-release/. Ingredient lead-time choice remains pending separately.
-
-### 2026-12-01: Deploy Team 8 estimated costs and simulated supplier payments (Codex)
-- **What:** Deployed the Sales report correction and posted the June through November estimated expenses and overdue simulated bills for Glazed Team 8.
-- **Why:** The user approved adding historical estimated costs and the overdue-bill catch-up.
-- **How:** Preserved the Sales RPC contract and included periods with only direct costs. Posted expenses and simulated ACH catch-up together in a guarded transaction on the persistent project.
-- **Files:** Sales summary migration, Team 8 estimated-cost and overdue-bill scripts, README, PROGRESS and November archive.
-- **Preferences learned:** The rollout includes the one-time simulated overdue-bill catch-up for Team 8.
-- **Correction sweep:** Verified direct-cost reporting for both daily and weekly grouping at every Team 8 shop and business-wide.
-- **Rework:** Corrected the stale account migration reference and disambiguated the AP loop variable.
-- **Validation:** The isolated restore passed posting, repeat-run and tagged rollback checks. Independent live verification found balanced journals, no overdue simulated bills on the run date, 159 open simulated bills with $31,010.86 outstanding, and $206,584.83 in direct costs included in Sales and P&L.
-- **Design review:** No UI files changed.
-- **Follow-ups:** None for this deployment. The private preflight snapshot and verification proofs are retained.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

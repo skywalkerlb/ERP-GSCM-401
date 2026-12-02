@@ -286,6 +286,7 @@ try {
     page.setDefaultTimeout(10000);
     const errors = [];
     let placed = null;
+    let failWaste = true;
     let postedSale = null;
     let legacyReplenishWrite = null;
     let exemptReceipt = null;
@@ -357,6 +358,25 @@ try {
         } else {
           result = suppliers;
         }
+      }
+      else if (name === "dashboard_sales_today") result = { today: businessDate(), todayNet: 123, lastWeekSoFar: 10, lastWeekFullDay: 30 };
+      else if (name === "dashboard_orders") result = { total: 3, open: 2, catering: 1, dueSoon: 2, newThisWeek: 2 };
+      else if (name === "dashboard_financials") result = { margin: 43, previous_margin: 40, inventory: 300, previous_inventory: 250 };
+      else if (name === "dashboard_waste_week") {
+        if (failWaste) return route.fulfill({ status: 500, json: { code: "57014", message: "canceling statement due to statement timeout" } });
+        result = { cost: 0, pct: 0, previous_pct: 1 };
+      }
+      else if (name === "v_inventory_valuation_difference") result = { valuation_vs_gl: 0 };
+      else if (name === "v_purchase_order_counts") result = { total_count: 30, sent: 30, draft: 0, received: 0, closed: 0, sent_value: 30, late: 0, owed: 0, overdue: 0 };
+      else if (name === "v_purchase_order_list") {
+        const rows = Array.from({length: 30}, (_,i) => ({
+          id: i+1, po_number: 'PO-' + String(i+1).padStart(5,'0'), supplier_id: 1, supplier_name: 'Test Supplier', ship_to_location_id: 1,
+          status: 'sent', total: 1, source: 'manual', created_on: businessDate(), ordered: 3, received: 0, partial: false, days_late: 0,
+        })).filter(r => (!url.searchParams.has('status') || url.searchParams.get('status') === 'eq.sent') &&
+          (!url.searchParams.has('search_text') || url.searchParams.get('search_text').includes(r.po_number)));
+        const start = Number(url.searchParams.get('offset') || 0);
+        const pageRows = rows.slice(start, start+Number(url.searchParams.get('limit') || 25));
+        return route.fulfill({ json: pageRows, headers: { 'content-range': (pageRows.length ? start+'-'+(start+pageRows.length-1) : '*')+'/'+rows.length, 'access-control-expose-headers': 'content-range' } });
       }
       else if (name === "v_supplier_scorecard") result = [{ supplier_id: 2, code: "SUP2", name: "Second Supplier", po_count: 2, score: 70, rating: "replace", avg_actual_lead_days: 10, avg_quoted_lead_days: 7, amount_owed: 0, overdue_amount: 0 }, { supplier_id: 1, code: "SUP", name: "Test Supplier", terms_label: "Net 30", quoted_lead_time_days: 3, po_count: 2, score: 82, rating: "watch", on_time_rate: 0.5, fill_rate: 0.75, avg_actual_lead_days: 4, avg_quoted_lead_days: 3, amount_owed: 0, overdue_amount: 0, next_due_date: null }];
       else if (name === "purchase_orders" && url.searchParams.get("select") === "id,supplier_id,sent_on,quoted_lead_days") {
@@ -534,6 +554,27 @@ try {
         true,
       );
       await page.getByLabel("Include the forecast").uncheck();
+      await page.goto(appOrigin + "/");
+      await page.getByText("Could not refresh this figure", {exact: true}).waitFor();
+      await page.locator(".ins-grid-6").getByText("$123.00", {exact:true}).waitFor();
+      assert.equal(await page.locator(".ins-grid-6 .gz-alert").count(), 1);
+      failWaste = false;
+      await page.locator(".ins-grid-6").getByRole("button", {name:"Retry"}).click();
+      await page.locator(".ins-grid-6").getByText("0.0%", {exact:true}).waitFor();
+      for (const theme of ["light", "dark"]) {
+        await page.goto(appOrigin + "/purchasing");
+        if (await page.locator("html").getAttribute("data-theme") !== theme)
+          await page.getByRole("button", {name: `Switch to ${theme} theme`}).click();
+        const table = page.getByRole("table", {name:"Purchase orders"});
+        await table.getByText("PO-00001", {exact:true}).waitFor();
+        await page.getByRole("button", {name:"Next", exact:true}).click();
+        await table.getByText("PO-00030", {exact:true}).waitFor();
+        await page.getByLabel("Search orders").fill("PO-00002");
+        await table.getByText("PO-00002", {exact:true}).waitFor();
+        assert.equal(await table.locator("tbody tr").count(), 1);
+        await page.getByRole("tab", {name:/^Draft/}).click();
+        await page.getByText("No orders match your search.", {exact:true}).waitFor();
+      }
       await page.goto(`${appOrigin}/purchasing/replenish`);
       await page.getByRole("table", { name: "Replenishment suggestions" }).getByText(component.name).waitFor();
       await page.getByRole("button", { name: "Create draft POs", exact: true }).click();
@@ -867,6 +908,8 @@ try {
         };
         result = manualDraft.id;
       }
+      else if (name === "v_purchase_order_list" && manualDraft && url.searchParams.get("status") === "eq.draft") result = [{...manualDraft, supplier_name:"Supplier", ordered:4, received:0, partial:false, days_late:0}];
+      else if (name === "v_purchase_order_counts") result = {total_count:Number(Boolean(manualDraft)), draft:Number(Boolean(manualDraft)), sent:0, received:0, closed:0, sent_value:0, late:0, owed:0, overdue:0};
       else if (name === "purchase_orders" && manualDraft) result = [manualDraft];
       else if (name === "po_lines" && manualDraft && url.searchParams.get("po_id") === "eq.81") {
         result = [{id:1,po_id:81,item_id:component.id,qty_ordered:4,qty_received:0,qty_cancelled:0,unit_cost:1}];

@@ -33,9 +33,18 @@ export function useValuation() {
   return useQuery({ queryKey: queryKeys.inventory.scope('valuation'), queryFn: () => views.inventoryValuation() });
 }
 
-export function useGlCheck() {
+export function useValuationDifference() {
   const refresh = useEventRefresh();
-  return useQuery({ ...refresh, queryKey: queryKeys.inventory.scope('gl-check'), queryFn: () => views.inventoryGlCheck() });
+  return useQuery({
+    ...refresh, queryKey: queryKeys.inventory.scope('valuation-difference'),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('v_inventory_valuation_difference').select('valuation_vs_gl').single();
+      if (error) throw new RpcError('valuation', error.message, { code: error.code });
+      const difference = data?.valuation_vs_gl;
+      if (difference == null || !Number.isFinite(Number(difference))) throw new RpcError('valuation', 'Inventory valuation is unavailable.');
+      return Number(difference);
+    },
+  });
 }
 
 export function useItemAvailability(itemId: number) {

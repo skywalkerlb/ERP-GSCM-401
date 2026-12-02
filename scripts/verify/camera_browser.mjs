@@ -88,6 +88,7 @@ export async function verifyCameraWorkflow(browser, appOrigin, user) {
         if (endpoint === 'get_checkout_stock') result = items.filter(item => item.is_sellable).map(item => ({
           item_id: item.id, stock_item_id: item.id, condition: 'fresh', qty_per: 1, on_hand: 10, unreserved: 10,
         }));
+        if (endpoint === 'v_inventory_valuation_difference') result = { valuation_vs_gl: 0 };
         if (endpoint === 'purchase_orders') result = [{ id: 1, po_number: 'PO-00001', status: 'sent', ship_to_location_id: shop.id }];
         if (endpoint === 'po_lines') result = items.map(item => ({
           id: item.id, item_id: item.id, po_id: 1, qty_ordered: 10, qty_received: 0, qty_cancelled: 0, unit_cost: 1,
