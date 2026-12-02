@@ -15,7 +15,7 @@ declare
  import_run constant text := 'team8-20260601-20261130-v1-simulated';
  marker constant text := 'team8-ap-catchup-20261201-v1';
  as_of date := public._today();
- b record; payment_id bigint; paid_on date; inherited boolean; needs_auth boolean;
+ overdue_bill record; payment_id bigint; paid_on date; inherited boolean; needs_auth boolean;
  foreign_before text; foreign_after text; bill_count_before bigint; bill_count_after bigint;
  bill_total_before numeric; bill_total_after numeric; cash_balance numeric;
 begin
@@ -46,16 +46,16 @@ begin
   if not has_schema_privilege('glazed_executor','auth','USAGE') then raise exception 'Temporary Auth access unavailable'; end if;
  end if;
 
- for b in
+ for overdue_bill in
   select bill.id,bill.amount-bill.amount_paid as balance,bill.due_date
     from ap_bills bill join suppliers s on s.id=bill.supplier_id
    where bill.business_id=business and s.notes=import_run and s.code in ('T8-ING','T8-BEV')
      and bill.status='open' and bill.amount>bill.amount_paid and bill.due_date<as_of
    order by bill.due_date,bill.id
  loop
-  paid_on:=least(b.due_date+5,as_of);
-  payment_id:=record_ap_payment(b.id,b.balance,paid_on,'ach',(paid_on+time '14:15') at time zone 'America/Denver');
-  update journal_entries set memo=marker||' | simulated ACH catch-up for bill '||b.id
+  paid_on:=least(overdue_bill.due_date+5,as_of);
+  payment_id:=record_ap_payment(overdue_bill.id,overdue_bill.balance,paid_on,'ach',(paid_on+time '14:15') at time zone 'America/Denver');
+  update journal_entries set memo=marker||' | simulated ACH catch-up for bill '||overdue_bill.id
    where business_id=business and source_type='ap_payment' and source_id=payment_id;
  end loop;
 

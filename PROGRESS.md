@@ -4,21 +4,31 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02: Finance reporting schema is deployed.** The latest release records both Supabase projects at 45 migrations, including finance accounts. Team 8's estimated costs and overdue-bill catch-up remain unposted; this workspace has no database connection.
+**2026-12-01: Team 8 estimated costs and simulated supplier payments are live.** Persistent Supabase is at migration `20261202000013_sales_summary_direct_cost_periods`. Team 8 has 1,086 estimated expenses totaling $525,708.16 and 783 simulated overdue-bill payments totaling $139,621.75. Ledger cash was $326,643.92 at verification.
 
 ## In-flight Work
-- Apply the Team 8 estimated costs and overdue-bill catch-up to the persistent business after secure database access is available; preserve other businesses and the public demo.
+- No Team 8 finance deployment work remains.
 
 ## Next Steps
-1. Secure database access to the persistent project, apply the Team 8 finance scripts, and verify P&L, Sales margin and overdue bills.
-2. Retain backups and confirm the finance data/schema rollback sequence before applying hosted postings.
-3. Upload product photos as needed and configure SMTP before staff invitations.
+1. Retain the private Team 8 finance backup and verification proofs in `.env.tenancy-backups/20261201-team8-finance/`.
+2. Upload product photos as needed and configure SMTP before staff invitations.
 
 ## Open Questions for the User
 - The original failed signup response and specific Team 8 order for diagnosis remain unavailable.
-- Secure access to the persistent Supabase project is not available in this workspace; Team 8 estimates and AP catch-up are not applied.
 
 ## Recent Changes
+### 2026-12-01: Deploy Team 8 estimated costs and simulated supplier payments (Codex)
+- **What:** Deployed the Sales report correction and posted the June through November estimated expenses and overdue simulated bills for Glazed Team 8.
+- **Why:** The user approved adding historical estimated costs and the overdue-bill catch-up.
+- **How:** Preserved the Sales RPC contract and included periods with only direct costs. Posted expenses and simulated ACH catch-up together in a guarded transaction on the persistent project.
+- **Files:** Sales summary migration, Team 8 estimated-cost and overdue-bill scripts, README, PROGRESS and November archive.
+- **Preferences learned:** The rollout includes the one-time simulated overdue-bill catch-up for Team 8.
+- **Correction sweep:** Verified direct-cost reporting for both daily and weekly grouping at every Team 8 shop and business-wide.
+- **Rework:** Corrected the stale account migration reference and disambiguated the AP loop variable.
+- **Validation:** The isolated restore passed posting, repeat-run and tagged rollback checks. Independent live verification found balanced journals, no overdue simulated bills on the run date, 159 open simulated bills with $31,010.86 outstanding, and $206,584.83 in direct costs included in Sales and P&L.
+- **Design review:** No UI files changed.
+- **Follow-ups:** None for this deployment. The private preflight snapshot and verification proofs are retained.
+
 ### 2026-12-02: Integrate finance reporting and preserve latest ERP changes (Codex)
 - **What:** Published Team 8 finance source, retained the latest POS/supplier release, and prepared a guarded schema rollback matching the deployed account migration.
 - **Why:** The user authorized publishing the finance work and wants a clear recovery path.
@@ -127,18 +137,6 @@
 - **Validation:** Production build/typecheck, design lint, 114 JS and 13 TS tests, full both-theme browser suite and all 16 focused MRP/theme scenarios under the Pages prefix pass. Focused checks verify demand/covered/error states, source navigation, exact shop/central bulk RPCs, forecast blocking and settings retry. No live business writes. Pages run 46785432230 succeeded; public HTTP 200 and new MRP guidance verified in the served bundle.
 - **Design review:** Existing Glazed components/tokens retained. Reviewed desktop and 390px mobile no-demand/shortage screenshots in both themes; header actions and empty-state content fit without clipping. No design exceptions.
 - **Follow-ups:** Release complete. Current authenticated Team 8 demand counts remain unconfirmed; the new live message explains its specific state.
-
-### 2026-12-01: Validate customer email signup and recover shop access (Codex)
-- **What:** Added email syntax validation, actionable signup errors and a retry for shop access after Auth creates a session.
-- **Why:** Customer email signup showed a generic error. Hosted Supabase reproduced it with malformed email that the form accepted.
-- **How:** Match the hosted validation response to the email field. Use session hydration for the first profile load and the current session for retry.
-- **Files:** Auth provider, signup page, shared identity helper, signup verification, README, PROGRESS and progress archive.
-- **Preferences learned:** None.
-- **Correction sweep:** Checked customer signup on legacy and business-specific shop links, owner signup error handling and existing username and email sign-in.
-- **Rework:** Browser fixtures mirror the legacy Auth error payload. Form tests model a hydrated session as the signal to open the shop.
-- **Validation:** Live Auth returned HTTP 400 with validation_failed for malformed syntax. Disposable hosted email and username signup returned sessions, and synthetic accounts were cleaned up. The signup-only release passed the production build, design lint, all 114 JavaScript tests and the full browser suite under the GitHub Pages base path.
-- **Design review:** Reviewed field validation and shop retry in both themes at desktop and mobile widths. The shared Glazed Alert, Button and TextField use their existing styles and tokens. No design exceptions.
-- **Follow-ups:** Verify published behavior. The original failed response remains unavailable.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

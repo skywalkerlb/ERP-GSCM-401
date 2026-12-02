@@ -28,7 +28,7 @@ begin
   raise exception 'Expected 471 historical shop-day sales';
  end if;
  if (select count(*) from gl_accounts where business_id=business and code in ('5050','5060','6110','6120','6300','6400','6500'))<>7 then
-  raise exception 'Apply migration 20261201000003 before these costs';
+  raise exception 'Apply migration 20261202000010_realistic_cost_accounts before these costs';
  end if;
  select md5(
    (select coalesce(string_agg(md5(to_jsonb(x)::text),'' order by md5(to_jsonb(x)::text)),'') from journal_entries x where business_id<>business)||
