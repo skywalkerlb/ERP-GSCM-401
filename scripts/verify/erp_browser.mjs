@@ -1,3 +1,4 @@
+import { addDays, businessDate, formatDate } from '../../src/lib/format.ts';
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -852,14 +853,15 @@ try {
       else if (name === "bom_lines") result = parents.map(p => ({id: p.id, parent_item_id:p.id, component_item_id:6, qty_per:2}));
       else if (name === "item_costs") result = [{item_id:6,avg_cost:1}];
       else if (name === "v_item_availability") result = locations.map(l => ({item_id:6, location_id:l.id, on_hand_fresh:l.id===2?0:100, on_hand:l.id===2?0:100, available:l.id===2?0:100}));
-      else if (name === "suppliers") result = [{id:1,name:"Supplier",is_active:true,quoted_lead_time_days:3}];
+      else if (name === "suppliers") result = [{id:1,name:"Supplier",is_active:true,quoted_lead_time_days:3,terms_label:"Net 30",terms_days:30},{id:2,name:"Other Supplier",is_active:true,quoted_lead_time_days:6,terms_label:"Net 10",terms_days:10}];
       else if (name === "item_suppliers") result = [{item_id:component.id,supplier_id:1,unit_cost:1,pack_size:4}];
-      else if (name === "create_purchase_order") {
+      else if (name === "create_purchase_order_with_terms") {
         const body = req.postDataJSON();
         writes.push({ name, body });
         manualDraft = {
           id: 81, po_number: "PO-00081", status: "draft", source: body.p_source,
-          supplier_id: body.p_supplier, ship_to_location_id: body.p_ship_to, created_on: "2026-12-01", total: 4,
+          supplier_id: body.p_supplier, ship_to_location_id: body.p_ship_to, created_on: businessDate(), total: 4, notes: body.p_notes,
+          payment_terms_label: body.p_terms.terms_label, payment_terms_days: body.p_terms.terms_days, lead_time_days_override: body.p_terms.lead_time_days, quoted_lead_days: body.p_terms.lead_time_days ?? 3,
         };
         result = manualDraft.id;
       }
@@ -963,18 +965,57 @@ try {
     await receivingShop.locator("option:checked").filter({ hasText: "Orem" }).waitFor({ state: "attached" });
     assert.equal(await receivingShop.inputValue(), "2");
     await page.getByLabel("Supplier", { exact: true }).selectOption("1");
+    assert.equal(await page.getByLabel('Payment Terms', { exact: true }).inputValue(), 'Net 30');
+    assert.equal(await page.getByLabel('Payment Due In', { exact: true }).inputValue(), '30');
+    await page.getByLabel('Payment Terms', { exact: true }).fill('Net 45');
+    assert.equal(await page.getByLabel('Payment Due In', { exact: true }).inputValue(), '45');
+    await page.getByLabel('Supplier', { exact: true }).selectOption('2');
+    assert.equal(await page.getByLabel('Payment Terms', { exact: true }).inputValue(), 'Net 10');
+    assert.equal(await page.getByLabel('Lead Time', { exact: true }).inputValue(), '6');
+    await page.getByLabel('Supplier', { exact: true }).selectOption('1');
     await page.getByLabel("Scan or search for an item", { exact: true }).fill(component.sku);
     await page.getByRole("list", { name: "Matching items" }).getByRole("button", { name: /Bread flour/ }).click();
     assert.equal(await page.getByLabel(`Quantity for ${component.name}`).inputValue(), "4");
+    await page.getByLabel('Lead Time', { exact: true }).fill('7');
+    assert.equal(await page.getByLabel('Expected If Sent Today', { exact: true }).inputValue(), addDays(businessDate(),7));
+    await page.getByLabel('Expected If Sent Today', { exact: true }).fill(addDays(businessDate(),9));
+    assert.equal(await page.getByLabel('Lead Time', { exact: true }).inputValue(), '9');
+    await page.getByRole('button', { name: 'Use Supplier Defaults', exact: true }).click();
+    assert.equal(await page.getByLabel('Lead Time', { exact: true }).inputValue(), '3');
+    await page.getByLabel('Payment Terms', { exact: true }).fill('Net 45');
+    await page.getByLabel('Lead Time', { exact: true }).fill('7');
+    await page.getByLabel('Payment Due In', { exact: true }).fill('-1');
+    const writesBeforeValidation = writes.length;
+    await page.getByRole('button', { name: 'Create draft', exact: true }).click();
+    await page.getByText('Payment Due In must be a whole number from 0 to 3650 days.', { exact: true }).waitFor();
+    assert.equal(writes.length, writesBeforeValidation);
+    await page.getByLabel('Payment Due In', { exact: true }).fill('45');
+    for (const width of [1440,390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await page.locator('body').evaluate(el => el.scrollWidth > innerWidth), false);
+      await page.getByLabel('Payment Due In', { exact: true }).blur();
+      const summaryCard = page.locator('section.gz-card').filter({ has: page.getByRole('heading', { name: 'Summary', exact: true }) });
+      await summaryCard.screenshot({ path: `/private/tmp/glazed-po-summary-${width}-${theme}.png`, animations: 'disabled' });
+      await page.screenshot({ path: `/private/tmp/glazed-po-terms-${width}-${theme}.png`, fullPage: true, animations: 'disabled' });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("button", { name: "Create draft", exact: true }).click();
     await page.waitForURL(appOrigin + "/purchasing/81");
     await page.getByRole("heading", { name: "PO-00081", exact: true }).waitFor();
     await page.getByRole("button", { name: "Send to supplier", exact: true }).waitFor();
     assert.deepEqual(writes.at(-1), {
-      name: "create_purchase_order",
-      body: { p_supplier: 1, p_ship_to: 2, p_source: "manual", p_notes: null, p_lines: [{ item_id: component.id, qty: 4, unit_cost: 1 }] },
+      name: "create_purchase_order_with_terms",
+      body: { p_supplier: 1, p_ship_to: 2, p_source: "manual", p_notes: null, p_terms: { terms_label: "Net 45", terms_days: 45, lead_time_days: 7 }, p_lines: [{ item_id: component.id, qty: 4, unit_cost: 1 }] },
     });
 
+    await page.getByText('Net 45', { exact: true }).waitFor();
+    await page.getByText('45 days from receipt', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await page.waitForURL(appOrigin + '/purchasing/81/print');
+    const printedTerms = page.locator('.stk-doc__meta');
+    await printedTerms.waitFor();
+    assert.ok((await printedTerms.innerText()).includes('Net 45'));
+    assert.ok((await printedTerms.innerText()).includes(formatDate(addDays(businessDate(),7))));
     await page.goto(appOrigin + "/purchasing/replenish");
     await page.getByLabel("MRP horizon").selectOption("14");
     await allDrafted.waitFor();

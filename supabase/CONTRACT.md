@@ -264,3 +264,7 @@ Catalog planning: migration `20261130000003` materializes capacity separately fr
 ## Per-business shop production
 `app_settings.produce_at_shops` defaults false. When enabled, production, bake plans and receiving use shops; location settings accept additional shops only. `auto_replenish_at_location` requires an active receiving shop in this mode. Legacy auto-replenish retains its kitchen default. MRP quantities remain business-wide. Historical kitchen-to-shop transfers are retained with `is_location_merge`; ordinary same-location transfers remain prohibited. The Team 8 administrative merger remaps all location foreign keys atomically and verifies stock, costs, sales and accounting preservation.
 
+
+
+## Purchase-order-specific terms
+Migration 20261202000014 adds nullable PO payment terms and lead override plus per-line quoted lead snapshots. New manager RPC create_purchase_order_with_terms preserves the original creation API and snapshots manual PO terms without changing supplier master data. Sending uses the PO override, then the saved line quote, then legacy supplier/item defaults. Receiving calculates AP due dates from the saved PO days; legacy POs retain their prior fallback. The migration is deployed on both real and demo backends.

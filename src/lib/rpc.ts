@@ -102,7 +102,7 @@ export const rpc = {
   closeBusinessDay: (p: CloseBusinessDayParams) => call<CloseBusinessDayResult>('close_business_day', p),
 
   // purchasing and payables
-  createPurchaseOrder: (p: CreatePurchaseOrderParams) => call<number>('create_purchase_order', p),
+  createPurchaseOrder: (p: CreatePurchaseOrderParams) => call<number>(p.terms ? 'create_purchase_order_with_terms' : 'create_purchase_order', p),
   sendPurchaseOrder: (p: { po_id: number }) => call<void>('send_purchase_order', p),
   receivePurchaseOrder: (p: ReceivePurchaseOrderParams) => call<ReceivePurchaseOrderResult>('receive_purchase_order', p),
   closePurchaseOrder: (p: { po_id: number }) => call<void>('close_purchase_order', p),

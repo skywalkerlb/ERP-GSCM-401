@@ -6,10 +6,10 @@ import { Alert, Button, Card, DataTable, EmptyState, MoneyCell, PageHeader, Sele
 import { STOCK_DOMAINS, indexBy, toNumber, useAction, useItemSuppliers, useItems, useSuppliers } from '@/features/items/api';
 import { ErrorAlert, ItemCell, ItemPicker, KeyValue, plural } from '@/features/items/ui';
 import { useLocations } from '@/hooks/useLocations';
-import { formatDate, formatMoney, formatNumber, formatUnitCost } from '@/lib/format';
+import { addDays, businessDate, daysBetween, formatMoney, formatNumber, formatUnitCost } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { rpc, views } from '@/lib/rpc';
-import type { Item, ItemSupplier } from '@/types/domain';
+import type { Item, ItemSupplier, PurchaseOrderTerms } from '@/types/domain';
 import { estimateExpected } from './api';
 
 interface Line { item: Item; supply: ItemSupplier; qty: string; cost: string }
@@ -26,6 +26,9 @@ export default function NewPurchaseOrderPage() {
   const [supplierId, setSupplierId] = useState(params.get('supplier') ?? '');
   const [shipTo, setShipTo] = useState('');
   const [notes, setNotes] = useState('');
+  const [termsLabel, setTermsLabel] = useState<string | null>(null);
+  const [termsDays, setTermsDays] = useState<string | null>(null);
+  const [leadOverride, setLeadOverride] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState<string | null>(null);
   const seeded = useRef(false);
@@ -73,14 +76,21 @@ export default function NewPurchaseOrderPage() {
   }, [pickable]);
 
   const create = useAction(
-    (v: { supplier: number; ship_to: number; lines: Array<{ item_id: number; qty: number; unit_cost: number }>; notes: string | null }) =>
+    (v: { supplier: number; ship_to: number; lines: Array<{ item_id: number; qty: number; unit_cost: number }>; notes: string | null; terms: PurchaseOrderTerms }) =>
       rpc.createPurchaseOrder({ ...v, source: 'manual' }),
     { invalidate: STOCK_DOMAINS, errorTitle: 'Could not create the purchase order', success: 'Draft purchase order created. Review it, then send it.', onSuccess: (id) => navigate(`/purchasing/${id}`) },
   );
 
   const total = lines.reduce((s, l) => s + toNumber(l.qty) * toNumber(l.cost), 0);
   const leadDays = lines.map((l) => l.supply.quoted_lead_time_days ?? supplier?.quoted_lead_time_days ?? 0);
-  const expected = estimateExpected(leadDays);
+  const defaultLead = leadDays.length ? Math.max(...leadDays) : supplier?.quoted_lead_time_days ?? 0;
+  const effectiveLead = leadOverride ?? String(defaultLead);
+  const effectiveTerms = termsLabel ?? supplier?.terms_label ?? 'Net 30';
+  const effectiveDays = termsDays ?? String(supplier?.terms_days ?? 30);
+  const validDays = (value: string) => value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 3650;
+  const expected = supplier && validDays(effectiveLead) ? estimateExpected([Number(effectiveLead)]) : null;
+  const today = businessDate();
+  const resetTerms = () => { setTermsLabel(null); setTermsDays(null); setLeadOverride(null); setError(null); };
   const notPacked = lines.filter((l) => toNumber(l.supply.pack_size, 1) > 1 && toNumber(l.qty) % toNumber(l.supply.pack_size, 1) !== 0);
 
   function submit() {
@@ -88,8 +98,11 @@ export default function NewPurchaseOrderPage() {
     if (!supplier) return setError('Choose a supplier first.');
     if (!shipTo) return setError('Choose where the order should be delivered.');
     if (payload.length === 0) return setError('Add at least one item with a quantity above zero.');
+    if (!effectiveTerms.trim() || effectiveTerms.trim().length > 100) return setError('Enter payment terms of 1–100 characters.');
+    if (!validDays(effectiveDays)) return setError('Payment Due In must be a whole number from 0 to 3650 days.');
+    if (!validDays(effectiveLead)) return setError('Lead Time must be a whole number from 0 to 3650 days.');
     setError(null);
-    create.mutate({ supplier: supplier.id, ship_to: Number(shipTo), lines: payload, notes: notes.trim() || null });
+    create.mutate({ terms: { terms_label: effectiveTerms.trim(), terms_days: Number(effectiveDays), lead_time_days: leadOverride === null ? null : Number(leadOverride) }, supplier: supplier.id, ship_to: Number(shipTo), lines: payload, notes: notes.trim() || null });
   }
 
   return (
@@ -114,7 +127,7 @@ export default function NewPurchaseOrderPage() {
             <div className="gz-form-grid">
               <Select
                 label="Supplier" value={supplierId}
-                onChange={(e) => { setSupplierId(e.target.value); setLines([]); }}
+                onChange={(e) => { setSupplierId(e.target.value); setLines([]); resetTerms(); }}
                 options={[{ value: '', label: 'Choose a supplier' }, ...suppliers.map((s) => ({ value: String(s.id), label: s.name }))]}
               />
               <Select
@@ -132,7 +145,7 @@ export default function NewPurchaseOrderPage() {
               <>
                 <div className="stk-lines-add" style={{ padding: 'var(--space-4) var(--space-4) 0' }}>
                   <div className="gz-row" style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ flex: '1 1 calc(var(--space-12) * 5)', minWidth: 0 }}>
                       <ItemPicker items={pickable} onPick={(i) => addItem(i)} exclude={new Set(lines.map((l) => l.item.id))} renderMeta={(i) => formatUnitCost(supplyOf(i.id)?.unit_cost)} />
                     </div>
                     <Button
@@ -179,19 +192,24 @@ export default function NewPurchaseOrderPage() {
         </div>
 
         <div className="gz-stack">
-          <Card title="Summary">
-            <KeyValue
-              rows={[
-                ['Supplier', supplier?.name ?? '—'],
-                ['Payment terms', supplier?.terms_label ?? '—'],
-                ['Lead time', supplier ? `${supplier.quoted_lead_time_days} days quoted` : '—'],
-                ['Expected if sent today', expected ? formatDate(expected) : '—'],
-                ['Order total', formatMoney(total)],
-              ]}
-            />
-            <p className="gz-muted text-body-sm" style={{ marginTop: 'var(--space-4)' }}>
-              The expected date uses the longest lead time on the order: the item&apos;s quoted time, or the supplier&apos;s. It is set for real when you send the order.
-            </p>
+          {/* ds-exception: Title Case names follow the user's naming preference (README §8.2). */}
+          <Card title="Summary" actions={<Button size="sm" variant="ghost" disabled={!supplier} onClick={resetTerms}>Use Supplier Defaults</Button>}>
+            <div className="gz-stack gz-stack--sm">
+              <KeyValue rows={[["Supplier", supplier?.name ?? '—']]} />
+              <TextField label="Payment Terms" disabled={!supplier} maxLength={100} value={supplier ? effectiveTerms : ''}
+                onChange={e => { setError(null); setTermsLabel(e.target.value); const match = e.target.value.match(/^Net\s+(\d+)$/i); if (match) setTermsDays(match[1]); }}
+                hint="Saved on this order. Payment Due In controls the bill’s due date." />
+              <TextField label="Payment Due In" type="number" min={0} max={3650} step={1} suffix="days" disabled={!supplier}
+                value={supplier ? effectiveDays : ''} onChange={e => { setError(null); setTermsDays(e.target.value); if (/^Net\s+\d+$/i.test(effectiveTerms) && validDays(e.target.value)) setTermsLabel(`Net ${Number(e.target.value)}`); }}
+                hint="Counted from each receipt date." />
+              <TextField label="Lead Time" type="number" min={0} max={3650} step={1} suffix="days" disabled={!supplier}
+                value={supplier ? effectiveLead : ''} onChange={e => { setError(null); setLeadOverride(e.target.value); }}
+                hint={leadOverride === null ? 'Uses the longest item quote. Editing applies one lead time to this PO.' : 'Custom lead time for this PO.'} />
+              <TextField label="Expected If Sent Today" type="date" min={today} max={addDays(today,3650)} disabled={!supplier}
+                value={expected ?? ''} onChange={e => { setError(null); setLeadOverride(e.target.value ? String(daysBetween(today,e.target.value)) : ''); }}
+                hint="Changing this date adjusts Lead Time. The actual expected date is set from the send date." />
+              <KeyValue rows={[["Order Total", formatMoney(total)]]} />
+            </div>
           </Card>
           {notPacked.length > 0 && (
             <Alert tone="warning" title="Quantities are not in whole packs">

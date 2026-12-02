@@ -31,7 +31,7 @@ export default function PurchaseOrderPrintPage() {
   const supplier = suppliersQ.data?.find((s) => s.id === po.supplier_id);
   const shipTo = locationsQ.data?.find((l) => l.id === po.ship_to_location_id);
   const supplyOf = (itemId: number) => suppliedQ.data?.find((s) => s.item_id === itemId && s.supplier_id === po.supplier_id);
-  const estimated = po.expected_on ? null : estimateExpected(po.lines.map((l) => supplyOf(l.item_id)?.quoted_lead_time_days ?? supplier?.quoted_lead_time_days ?? 0), po.created_on);
+  const estimated = po.expected_on ? null : estimateExpected(po.quoted_lead_days != null ? [po.quoted_lead_days] : po.lines.map((l) => l.quoted_lead_days ?? supplyOf(l.item_id)?.quoted_lead_time_days ?? supplier?.quoted_lead_time_days ?? 0), po.created_on);
   const status = poStatusKey(po);
 
   return (
@@ -78,7 +78,7 @@ export default function PurchaseOrderPrintPage() {
         <section className="stk-doc__meta">
           <div><div className="stk-doc__label text-label">Order date</div>{formatDate(po.sent_on ?? po.created_on)}</div>
           <div><div className="stk-doc__label text-label">{po.expected_on ? 'Expected delivery' : 'Estimated delivery'}</div>{formatDate(po.expected_on ?? estimated)}</div>
-          <div><div className="stk-doc__label text-label">Payment terms</div>{supplier?.terms_label ?? '—'}</div>
+          <div><div className="stk-doc__label text-label">Payment terms</div>{po.payment_terms_label ?? supplier?.terms_label ?? '—'}</div>
         </section>
 
         <table className="gz-table gz-table--compact" aria-label="Order lines">
@@ -112,7 +112,7 @@ export default function PurchaseOrderPrintPage() {
 
         <section className="stk-doc__terms text-body-sm">
           <p style={{ margin: 0 }}>
-            <strong>Terms.</strong> Payment {supplier?.terms_label ?? 'as agreed'}, counted from the day the goods are received. Please deliver by the date above and confirm any shortage before shipping.
+            <strong>Terms.</strong> Payment {po.payment_terms_label ?? supplier?.terms_label ?? 'as agreed'}{(po.payment_terms_days ?? supplier?.terms_days) != null ? `, due ${po.payment_terms_days ?? supplier?.terms_days} days after the goods are received` : ', counted from the day the goods are received'}. Please deliver by the date above and confirm any shortage before shipping.
           </p>
           {po.notes && <p style={{ margin: 'var(--space-2) 0 0' }}><strong>Notes.</strong> {po.notes}</p>}
         </section>

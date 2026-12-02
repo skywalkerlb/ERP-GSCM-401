@@ -29,7 +29,7 @@ export default function PurchaseOrderPage() {
   const locMap = useMemo(() => indexBy(locationsQ.data, (l) => l.id), [locationsQ.data]);
 
   const send = useAction(() => rpc.sendPurchaseOrder({ po_id: id }), {
-    invalidate: STOCK_DOMAINS, success: 'Order sent. The expected date is set from the supplier lead time.', errorTitle: 'Could not send the order',
+    invalidate: STOCK_DOMAINS, success: 'Order sent. The expected date is set from the saved order lead times.', errorTitle: 'Could not send the order',
   });
   const close = useAction(() => rpc.closePurchaseOrder({ po_id: id }), {
     invalidate: STOCK_DOMAINS, success: 'Purchase order closed.', errorTitle: 'Could not close the order',
@@ -55,6 +55,7 @@ export default function PurchaseOrderPage() {
 
   const { po, receipts, bills } = detail;
   const supplier = supplierMap.get(po.supplier_id);
+  const paymentDays = po.payment_terms_days ?? supplier?.terms_days;
   const status = poStatusKey(po);
   const isDraft = po.status === 'draft';
   const isOpen = po.status === 'sent';
@@ -100,7 +101,7 @@ export default function PurchaseOrderPage() {
           It was expected {formatDate(po.expected_on)}. Call {supplier?.contact_name ?? 'the supplier'}{supplier?.phone ? ` on ${supplier.phone}` : ''}.
         </Alert>
       )}
-      {isDraft && <Alert tone="info" title="This order is a draft">Nothing is ordered until you send it. Sending sets the expected date from the lead time.</Alert>}
+      {isDraft && <Alert tone="info" title="This order is a draft">Nothing is ordered until you send it. Sending sets the expected date from the saved order lead times.</Alert>}
 
       <div className="gz-detail">
         <div className="gz-stack">
@@ -150,6 +151,8 @@ export default function PurchaseOrderPage() {
               rows={[
                 ['Supplier', supplier ? <Link className="gz-link" to={`/suppliers/${supplier.id}`}>{supplier.name}</Link> : '—'],
                 ['Ship to', locMap.get(po.ship_to_location_id)?.name ?? '—'],
+                ['Payment Terms', po.payment_terms_label ?? supplier?.terms_label ?? '—'],
+                ['Payment Due In', paymentDays != null ? `${paymentDays} days from receipt` : '—'],
                 ['Created', formatDate(po.created_on)],
                 ['Sent', po.sent_on ? formatDate(po.sent_on) : 'Not sent yet'],
                 ['Expected', po.expected_on ? formatDate(po.expected_on) : 'Set when sent'],
@@ -163,7 +166,7 @@ export default function PurchaseOrderPage() {
             {po.notes && <p className="gz-muted text-body-sm" style={{ marginTop: 'var(--space-4)' }}>{po.notes}</p>}
           </Card>
 
-          <Card title="Supplier bill" subtitle={supplier ? `${supplier.terms_label}. Billed when stock is received.` : undefined}>
+          <Card title="Supplier bill" subtitle={supplier ? `${po.payment_terms_label ?? supplier.terms_label}. Billed when stock is received.` : undefined}>
             {bills.length === 0 ? (
               <p className="gz-muted">No bill yet. The bill is created when stock is received, with the due date from the payment terms.</p>
             ) : (
@@ -185,7 +188,7 @@ export default function PurchaseOrderPage() {
         open={confirm === 'send'} onClose={() => setConfirm(null)} title={`Send ${po.po_number}?`} confirmLabel="Send order" cancelLabel="Not yet"
         onConfirm={async () => { await send.mutateAsync(undefined).catch(() => undefined); }}
       >
-        This marks the order as sent to {supplier?.name ?? 'the supplier'} and sets the expected delivery date from their lead time. Print it first if you need to send a copy.
+        This marks the order as sent to {supplier?.name ?? 'the supplier'} and sets the expected delivery date from the saved order lead times. Print it first if you need to send a copy.
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === 'close'} onClose={() => setConfirm(null)} tone="danger"

@@ -179,10 +179,11 @@ export interface PurchaseOrder {
   id: number; po_number: string; supplier_id: number; ship_to_location_id: number; status: PoStatus; source: PoSource;
   created_on: string; sent_on: string | null; expected_on: string | null; quoted_lead_days: number | null; total: number;
   notes: string | null; created_at: string;
+  payment_terms_label?: string | null; payment_terms_days?: number | null; lead_time_days_override?: number | null;
 }
 export interface PoLine {
   id: number; po_id: number; item_id: number; qty_ordered: number; unit_cost: number; qty_received: number;
-  qty_cancelled: number; expected_on: string | null;
+  qty_cancelled: number; expected_on: string | null; quoted_lead_days?: number | null;
 }
 export interface PoReceipt {
   id: number; receipt_no: string; po_id: number; location_id: number; received_on: string; received_at: string;
@@ -404,7 +405,8 @@ export interface CloseBusinessDayResult {
 }
 
 export interface PoLineInput { item_id: number; qty: number; unit_cost?: number }
-export interface CreatePurchaseOrderParams extends WithAt { supplier: number; ship_to: number; lines: PoLineInput[]; notes?: string | null; source?: PoSource }
+export interface PurchaseOrderTerms { terms_label: string; terms_days: number; lead_time_days: number | null }
+export interface CreatePurchaseOrderParams extends WithAt { supplier: number; ship_to: number; lines: PoLineInput[]; notes?: string | null; source?: PoSource; terms?: PurchaseOrderTerms }
 export interface ReceivePurchaseOrderParams extends WithAt {
   po_id: number; location_id?: number | null; received_on?: string | null;
   /** omit to receive everything still open */ lines?: Array<{ po_line_id: number; qty: number }> | null;
@@ -439,7 +441,7 @@ export const RPC_ROLES = {
   cancel_sales_order: ['cashier', 'customer'], place_pickup_order: ['customer'],
   create_transfer: ['cashier', 'baker'], complete_transfer: ['cashier', 'baker'], cancel_transfer: ['cashier', 'baker'],
   post_adjustment: ['cashier', 'baker'], log_waste: ['cashier', 'baker'], close_business_day: ['cashier'],
-  create_purchase_order: [], send_purchase_order: [], close_purchase_order: [], record_ap_payment: [], record_expense: [],
+  create_purchase_order: [], create_purchase_order_with_terms: [], send_purchase_order: [], close_purchase_order: [], record_ap_payment: [], record_expense: [],
   receive_purchase_order: ['baker'], auto_replenish: [], apply_computed_reorder_points: [],
   create_production_order: ['baker'], start_production_order: ['baker'], complete_production_order: ['baker'],
   cancel_production_order: ['baker'], generate_forecast: ['baker'], build_bake_plan: ['baker'],
