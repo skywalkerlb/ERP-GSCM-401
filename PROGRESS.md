@@ -4,15 +4,19 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-02.** Production-aware Auto-replenish is installed on persistent and demo Supabase. Both databases returned local purchasing suggestions under authenticated staff access.
+
 **2026-12-02.** The dashboard release is live on GitHub Pages (run 46925845370) and both hosted databases through 20261202000018. Team 8's weekly waste read returned $98.98 and 6.44%. All 20 final published-site desktop/mobile checks loaded all six figures. Median cold readiness was 1.23 seconds on desktop and 1.26 seconds on mobile.
 
 **2026-12-02.** Six-month supplier history is live and independently verified for all ten active Team 8 vendors. The approved June-November simulation reallocates 942 original imported purchases into 5,181 supplier-specific POs/receipts/bills, with all 60 supplier-month combinations populated. Quotes versus actual leads, on-time delivery, short-fill cancellations, terms, payment timing and fictional contacts are saved in native database records. Source totals remain $168,888.18 billed, $140,055.82 paid and $28,832.36 outstanding. Global stock, movement quantities/values/dates, current GL/AP/cash, receipt/P&L date totals and manual orders match the pre-apply snapshot. Staff scorecards show scores 75.1–96.9, on-time rates 60.85–96.07% and fill rates 86.41–99.49% using the existing rolling 180-day cohort.
 
 ## In-flight Work
+- GitHub Pages publishes the purchasing frontend from main.
 - Dashboard and purchasing rollout verification is complete. Supplier-history source is on GitHub.
 - Earlier demand-based reorder-point work remains unapplied and must be rebased to the new supplier quotes/history. Quotes now use explicitly authorized fictional 1–5-day profiles.
 
 ## Next Steps
+- Monitor purchasing reads during normal production planning.
 1. Compare the next incident-volume traffic window with the recorded production baseline.
 2. Preserve full originals, seven committing outputs/maps, source fingerprints, global comparisons and cash proof under ignored .env.supplier-history-backups/20261202/.
 3. Review/rebase the older ingredient-demand proposal before any future application; stored reorder points were not changed here.
@@ -21,9 +25,34 @@
 The incident-hour baseline was 140 REST statement timeouts and 122 REST 5xx in 3,299 requests.
 
 ## Open Questions for the User
+- Purchasing release targets and behavior are confirmed.
 - Dashboard performance targets are met in the measured sample. There are no blocking dashboard or supplier-history questions. All inserted contact/performance values are explicitly simulated, not actual vendor commitments.
 
 ## Recent Changes
+### 2026-12-02: Release production-aware purchasing (Codex)
+- **What:** Installed migration 00019 in both Supabase projects for the GitHub Pages release.
+- **Why:** User requested deployment of production-aware Auto-replenish.
+- **How:** Applied one migration transaction per project and compared recorded SQL to the release file.
+- **Files:** Purchasing migration, release status and migration counts.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A.
+- **Rework:** The initial demo transaction rolled back during ownership transfer. Reused the temporary schema grant from the shop-production migration.
+- **Validation:** Authenticated reads returned 19 suggestions at a production shop and four at the demo kitchen. Production read passed with a three-second query timeout. Checked both RPC grants and migration records.
+- **Design review:** No additional UI changes or design exceptions during deployment.
+- **Follow-ups:** Monitor the published purchasing workflow.
+
+### 2026-12-02: Connect purchasing to local production requirements (Codex)
+- **What:** Show shop or kitchen ingredient needs, local projected lows and buyer-selected supplier drafts.
+- **Why:** A saved production order should surface its ingredient shortage in Purchasing.
+- **How:** Project dated BOM demand against fresh stock and timely receipts. Account for saved plans, overlapping sales, local usage, pack sizes and existing drafts. Verify selections under a location lock before writing.
+- **Files:** Migration 00019, purchasing and bake-plan pages, RPCs, invalidations, SQL and browser checks, README and database contract.
+- **Preferences learned:** Draft plans and projected lows are optional. Firm shortages and current reorder needs are preselected.
+- **Correction sweep:** Reviewed production, forecast, material planning and purchasing paths.
+- **Rework:** Retained the company-wide Material Planning entry point and purchasing manual order flow.
+- **Validation:** Local PostgreSQL tested draft release, sales overlap, missing quotes, partial coverage and receipt timing. Existing shop-production SQL and the Chrome workflow suite passed.
+- **Design review:** Design lint passed. Light and dark browser checks covered the purchasing table, selection, drafts and errors. Reviewed Glazed controls, visible field labels, table accessible name, focus styles, status wording and the single primary Create draft POs action. No deviations or approved design-system exceptions for this change.
+- **Follow-ups:** Hosted rollout is pending.
+
 ### 2026-12-02: Fix dashboard startup and narrow ERP reads (Codex)
 - **What:** Replaced detailed waste, margin and per-shop trend reads with business-scoped summaries. Deferred chart code and secondary panels. Added per-figure recovery, server paging and search in Purchasing, limited receiving line reads, and simplified inventory and supplier queries.
 - **Why:** The Waste this week card timed out on load. Two of ten cold desktop/mobile baseline loads failed to show all six figures within 18 seconds. Unfiltered PO line reads also increased background work.
@@ -123,30 +152,6 @@ The incident-hour baseline was 140 REST statement timeouts and 122 REST 5xx in 3
 - **Validation:** Guarded rollback rehearsal and independent SQL/reference review passed. Optimized an initial hosted timeout and corrected a NULL-notes fingerprint predicate. The applied transaction verified supplier-document/stock/other-business hashes and ledger/sales count/value totals; all ten new supplier create/send/receive workflows and both split-draft sends passed inside rollback subtransactions. The old sent PO was received concurrently before apply and retained its current received state/AP bill. Staff-role checks passed before commit and in a fresh session: ten active suppliers/scorecards, 21 matching item links/planning mappings, two drafts totaling $3,542.50, two archived suppliers, Eggs unassigned and four refresh events. New suppliers correctly start unrated; historical AP remains in Finance. No UI/build tests needed for this data-only change.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Live data change complete. Private before/apply/verification proofs are under ignored .env.supplier-backups/. Old lead-planning draft is intentionally blocked by its old-catalog guards; revise it before use. Eggs awaits assignment.
-
-### 2026-12-02: Pull latest GitHub changes (Codex)
-- **What:** Fast-forwarded the local checkout from 257f46a to df13f1c.
-- **Why:** User requested a GitHub pull.
-- **How:** Saved local changes in a retained stash, pulled origin/main and reconciled documentation while preserving the pending ingredient script and local tools. Local PO code already matches upstream.
-- **Files:** README, PROGRESS and December progress archive; incoming files supplied by GitHub.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** Resolved overlapping docs using current upstream deployment facts and retained local ingredient planning notes. Already-published SQL files match the saved copies.
-- **Validation:** HEAD matches origin/main at df13f1c; application code has no local differences. Conflict-marker and status review completed. No tests run for synchronization.
-- **Design review:** No authored UI changes.
-- **Follow-ups:** Ingredient lead-time choice remains pending. Safety stash retained.
-
-### 2026-12-01: Prepare demand-based ingredient planning (Codex)
-- **What:** Calculated 90-day ingredient demand and drafted guarded Team 8 planning updates for 18 ingredients, two simulated suppliers and their item-specific lead times.
-- **Why:** User requested historical-demand reorder points and supplier/item lead times.
-- **How:** Direct tenant-scoped net sales/returns and BOM explosion, zero-filled calendar days; ROP = average demand × lead + z × daily-demand deviation × sqrt(lead). Draft estimates span 1–5 days; existing fixed safety overrides become demand-calculated values. All source orders/receipts stay intact.
-- **Files:** scripts/admin/team8-demand-planning.sql, README, PROGRESS and archive; private analysis under /tmp.
-- **Preferences learned:** Historical demand for ingredients; per-supplier/item leads (README §8.5).
-- **Correction sweep:** N/A
-- **Rework:** Restricted read role cannot call the planning date helper. Admin views also cross-join tenant settings, so direct explicitly scoped aggregates avoid mixed-tenant demand inflation.
-- **Validation:** Found all 18 ingredients have positive 90-day demand; both imported suppliers have exclusively same-day receipts, while Flour Supplier retains its existing 3-day quote and has no receipts. Script defaults to rollback and checks other-tenant/history fingerprints; Rollback rehearsal passed all 18 demand calculations and history/other-business fingerprints. Aligned daily rounding with v_item_daily_usage and preserved exact supplier notes because finance/import scripts use them as identity markers. Item/supplier events identify estimated leads. Independent review found no isolation or formula issues; beverage lead estimates are included because user requested every supplier. Final rollback rehearsal passed; all 18 calculated positive ROPs. Fresh read verified every item/supplier/link planning value returned to its original state. Whitespace review passed. Exact proposal is /tmp/glazed-ingredient-planning-preview.csv; private original values are retained under ignored .env.planning-backups/.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** User lead-time choice is pending; no permanent planning changes yet. Unrelated finance postings and demo are untouched.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

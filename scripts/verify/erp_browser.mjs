@@ -103,7 +103,7 @@ try {
   const replenishSuggestion = {
     item_id: component.id, sku: component.sku, name: component.name, uom: component.uom,
     supplier_id: 1, supplier_name: "Supplier", qty: 4, unit_cost: 1, line_total: 4,
-    source: "rop", urgency: "order_now", has_open_draft: false,
+    firm_qty: 4, draft_qty: 0, shortage: 4, reason: "Production shortage", need_date: "2026-12-03", order_by_date: "2026-12-01",
   };
   const shops = [
     {
@@ -465,10 +465,10 @@ try {
           {mo_id: 2, mo_number: "MO-00002", name: "Parent 1", sku: "P1", uom: "each", location_name: "Orem", status: "planned", created_at: "2026-11-20T12:00:00Z", started_at: null, finished_at: null, qty_planned: 5, qty_started: null, qty_good: null, qty_scrapped: null, qty_reworked: null, cycle_hours: null}]
       };
       else if (name === "mrp_weekly") result = plans;
-      else if (name === "replenish_suggestions") {
-        assert.deepEqual(req.postDataJSON(), replenishArgs);
+      else if (name === "purchasing_needs") {
+        assert.deepEqual(req.postDataJSON(), { ...replenishArgs, p_location_id: 3 });
         result = [replenishSuggestion];
-      } else if (name === "auto_replenish") {
+      } else if (name === "draft_purchasing_needs") {
         legacyReplenishWrite = req.postDataJSON();
       }
       else if (name === "sales_orders" && url.searchParams.get("id") === "eq.90")
@@ -590,7 +590,7 @@ try {
       await page.getByRole("table", { name: "Replenishment suggestions" }).getByText(component.name).waitFor();
       await page.getByRole("button", { name: "Create draft POs", exact: true }).click();
       await page.getByRole("heading", { name: "Nothing to order", exact: true }).waitFor();
-      assert.deepEqual(legacyReplenishWrite, replenishArgs);
+      assert.deepEqual(legacyReplenishWrite, { ...replenishArgs, p_location_id: 3, p_lines: [{ item_id: component.id, qty: 4, draft_qty: 0 }] });
       await page.goto(`${appOrigin}/production`);
       await page.getByRole("button", { name: "New production order" }).click();
       const productionDialog = page.getByRole("dialog");
@@ -929,12 +929,12 @@ try {
       else if (name === "production_orders" && url.searchParams.has('id')) result={id:77,mo_number:'MO-00077',status:'planned',item_id:1,location_id:2,qty_planned:12,due_date:'2027-01-01',items:parents[0],locations:{name:'Orem',code:'ORM'}};
       else if (name === "bake_plans") result={id:1,plan_no:'BP-00001',status:'draft',plan_date:url.searchParams.get('plan_date')?.replace('eq.','')};
       else if (name === "bake_plan_lines") result=locations.map((l,i)=>({id:i+1,plan_id:1,item_id:1,location_id:l.id,forecast_qty:12,so_qty:0,planned_qty:l.id===2?24:12,override_qty:null,final_qty:l.id===2?24:12,items:parents[0]}));
-      else if (name === "replenish_suggestions") {
+      else if (name === "purchasing_needs") {
         const args = req.postDataJSON();
         suggestionReads.push(args);
         const { p_horizon_days: horizon } = args;
         const headers = { "access-control-allow-origin": "*" };
-        if (Object.keys(args).sort().join(",") !== Object.keys(replenishArgs).sort().join(",")) {
+        if (Object.keys(args).sort().join(",") !== Object.keys({ ...replenishArgs, p_location_id: 1 }).sort().join(",")) {
           return route.fulfill({
             status: 404, headers,
             json: { code: "PGRST202", message: "Could not find the function public.replenish_suggestions in the schema cache" },
@@ -943,10 +943,10 @@ try {
         if (failSuggestions) {
           return route.fulfill({ status: 503, headers, json: { message: "Suggestions temporarily unavailable" } });
         }
-        if (horizon === 14) result = [{ ...replenishSuggestion, has_open_draft: true }];
+        if (horizon === 14) result = [{ ...replenishSuggestion, qty: 0, firm_qty: 0, draft_qty: 4 }];
         else result = horizon === 3 ? [] : [replenishSuggestion];
       }
-      else if (name === "auto_replenish_at_location") {writes.push({name,body:req.postDataJSON()});result=[];}
+      else if (name === "draft_purchasing_needs") {writes.push({name,body:req.postDataJSON()});result=[];}
       else if (name === "transfers") result=[{id:1,trf_no:'TRF-00001',from_location_id:1,to_location_id:1,status:'completed',is_location_merge:true,created_at:'2026-11-30T12:00:00Z'}];
       return route.fulfill({ status:200,json:result,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"} });
     });
@@ -983,7 +983,7 @@ try {
     await page.goto(appOrigin+'/purchasing/review');
     await page.getByText(/Orders go to Orem/).waitFor();
     await page.goto(appOrigin+'/purchasing/replenish');
-    await page.getByText(/purchase orders receive at Orem/).waitFor();
+    await page.getByText(/receiving location · Orem/).waitFor();
     const draftButton = page.getByRole("button", { name: "Create draft POs", exact: true });
     const suggestionsTable = page.getByRole("table", { name: "Replenishment suggestions" });
     const emptySuggestions = page.getByText("Nothing needs ordering", { exact: true });
@@ -993,7 +993,7 @@ try {
     async function assertSuggestionsError() {
       await page.getByText("Suggestions temporarily unavailable").waitFor();
       assert(await draftButton.isDisabled());
-      assert(await page.getByLabel("MRP horizon").isEnabled());
+      assert(await page.getByLabel("Planning horizon").isEnabled());
       assert(await manualButton.isEnabled());
       assert.equal(await allDrafted.count(), 0);
       assert.equal(await page.getByText("Items to order", { exact: true }).count(), 0);
@@ -1008,7 +1008,7 @@ try {
     await suggestionsTable.getByText(component.name).waitFor();
     assert.equal(await retrySuggestions.count(), 0);
 
-    await page.getByLabel("MRP horizon").selectOption("3");
+    await page.getByLabel("Planning horizon").selectOption("3");
     await emptySuggestions.waitFor();
     await page.getByText(/No items qualify for automatic ordering/).waitFor();
     assert(await draftButton.isDisabled());
@@ -1073,9 +1073,9 @@ try {
     assert.ok((await printedTerms.innerText()).includes('Net 45'));
     assert.ok((await printedTerms.innerText()).includes(formatDate(addDays(businessDate(),7))));
     await page.goto(appOrigin + "/purchasing/replenish");
-    await page.getByLabel("MRP horizon").selectOption("14");
+    await page.getByLabel("Planning horizon").selectOption("14");
     await allDrafted.waitFor();
-    await suggestionsTable.getByText("On a draft PO", { exact: true }).waitFor();
+    await suggestionsTable.getByText("Covered by draft", { exact: true }).waitFor();
     assert(await draftButton.isDisabled());
     assert(await manualButton.isEnabled());
     assert.equal(await emptySuggestions.count(), 0);
@@ -1090,8 +1090,11 @@ try {
     assert.equal(await allDrafted.count(), 0);
     assert(await manualButton.isEnabled());
     await page.locator(".app-topbar").getByLabel("Location", { exact: true }).selectOption("1");
-    await page.getByText(/purchase orders receive at Provo/).waitFor();
+    await page.getByText(/receiving location · Provo/).waitFor();
     await suggestionsTable.getByText(component.name).waitFor();
+    await suggestionsTable.getByRole("checkbox").uncheck();
+    assert(await draftButton.isDisabled());
+    await suggestionsTable.getByRole("checkbox").check();
     await page.screenshot({ path: `/private/tmp/glazed-replenish-results-${theme}.png`, fullPage: true, animations: "disabled" });
 
     // PO invalidation triggers a refetch with the previous suggestion rows in cache.
@@ -1099,13 +1102,13 @@ try {
     await draftButton.click();
     await page.getByRole("heading", { name: "Nothing to order", exact: true }).waitFor();
     assert.deepEqual(writes.at(-1), {
-      name: "auto_replenish_at_location", body: { ...replenishArgs, p_location_id: 1 },
+      name: "draft_purchasing_needs", body: { ...replenishArgs, p_location_id: 1, p_lines: [{ item_id: component.id, qty: 4, draft_qty: 0 }] },
     });
     await assertSuggestionsError();
     const requestedHorizons = new Set(suggestionReads.map((args) => args.p_horizon_days));
     assert.deepEqual(requestedHorizons, new Set([7, 3, 14]));
     for (const args of suggestionReads) {
-      assert.deepEqual(args, { ...replenishArgs, p_horizon_days: args.p_horizon_days });
+      assert.deepEqual(args, { ...replenishArgs, p_location_id: args.p_location_id, p_horizon_days: args.p_horizon_days });
     }
     await page.goto(appOrigin+'/inventory/transfers');
     await page.getByText(/Historical internal move/).waitFor();

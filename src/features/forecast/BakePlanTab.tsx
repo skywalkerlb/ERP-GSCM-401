@@ -8,7 +8,7 @@ import {
 } from '@/components';
 import { RequirementsTable } from '@/features/production/RequirementsTable';
 import { invalidateMake, unwrap, useMakeRefs } from '@/features/production/api';
-import { useLocations } from '@/hooks/useLocations';
+import { useLocations, useSelectedLocation } from '@/hooks/useLocations';
 import { useRole } from '@/hooks/useRole';
 import { addDays, businessDate, formatDate, formatNumber, formatPct } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
@@ -24,6 +24,7 @@ export function BakePlanTab() {
   const refs = useMakeRefs();
   const { data: locations = [] } = useLocations();
   const { atShops, defaultLocation } = useProductionLocations();
+  const { setLocationId } = useSelectedLocation();
   const shopName = (id: number) => locations.find((l) => l.id === id)?.name ?? `Location ${id}`;
 
   const today = businessDate();
@@ -212,7 +213,9 @@ export function BakePlanTab() {
 
           {checks.some((check) => check.rows.some((r) => r.short)) && draft && (
             <Alert tone="warning" title="Some ingredients are short for this plan">
-              Bakers can still release the plan, but production will not start until the short components are received. Check Material planning for what to order.
+              Bakers can still release the plan, but production will not start until the short components are received. {checks.filter(check => check.rows.some(row => row.short)).map(check => (
+                <span key={check.id}> <Link className="gz-link" to="/purchasing/replenish" onClick={() => setLocationId(check.id)}>Review purchasing for {check.name}</Link></span>
+              ))}
             </Alert>
           )}
 

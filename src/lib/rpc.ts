@@ -21,7 +21,7 @@ import type {
   InventoryGlCheck, InventoryValuationRow, ItemAvailability, ItemDailyUsage, LogWasteParams, MrpRow, MyOrder,
   PeriodicReviewRow, PlacePickupOrderParams, PlacePickupOrderResult, PnlLine, PostAdjustmentParams, ProcessReturnParams,
   ProcessReturnResult, ProductionReport, ReceivePurchaseOrderParams, ReceivePurchaseOrderResult, RecordApPaymentParams,
-  RecordExpenseParams, ReleaseBakePlanResult, ReorderAnalysisRow, ReplenishSuggestion, SalesGrain, SalesSummaryRow,
+  RecordExpenseParams, ReleaseBakePlanResult, PurchasingNeed, ReorderAnalysisRow, ReplenishSuggestion, SalesGrain, SalesSummaryRow,
   StartBakeDayResult, StartProductionOrderResult, SupplierScorecardRow, TopSellerRow, TrialBalanceRow, TurnoverRow,
   UpdateBakePlanLineParams, WasteReport, WasteSummaryRow,
 } from '@/types/domain';
@@ -108,6 +108,8 @@ export const rpc = {
   closePurchaseOrder: (p: { po_id: number }) => call<void>('close_purchase_order', p),
   recordApPayment: (p: RecordApPaymentParams) => call<number>('record_ap_payment', p),
   recordExpense: (p: RecordExpenseParams) => call<number>('record_expense', p),
+  draftPurchasingNeeds: (p: { location_id: number; horizon_days: number; use_mrp: boolean; use_rop: boolean; lines: { item_id: number; qty: number; draft_qty: number }[] }) =>
+    call<AutoReplenishPo[]>('draft_purchasing_needs', p),
   autoReplenish: (p: AutoReplenishParams = {}) => call<AutoReplenishPo[]>(p.location_id === undefined ? 'auto_replenish' : 'auto_replenish_at_location', p),
   applyComputedReorderPoints: (p: { item_ids?: number[] | null } = {}) => call<number>('apply_computed_reorder_points', p),
 
@@ -146,6 +148,8 @@ export const views = {
 // ---------------------------------------------------------------- report and planning functions (reads)
 export const reports = {
   mrpWeekly: (p: { start?: string | null; weeks?: number; include_forecast?: boolean } = {}) => call<MrpRow[]>('mrp_weekly', p),
+  purchasingNeeds: (p: { location_id: number; horizon_days: number; use_mrp: boolean; use_rop: boolean }) =>
+    call<PurchasingNeed[]>('purchasing_needs', p),
   replenishSuggestions: (p: { use_rop?: boolean; use_mrp?: boolean; horizon_days?: number } = {}) =>
     call<ReplenishSuggestion[]>('replenish_suggestions', p),
   pnl: (p: { from: string; to: string; location?: number | null }) => call<PnlLine[]>('pnl', p),

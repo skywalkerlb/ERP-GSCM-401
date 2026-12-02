@@ -294,3 +294,5 @@ Migrations 20261202000016 and 20261202000017 add caller-privileged dashboard sum
 Purchasing pages, sorts and searches `v_purchase_order_list` on the server. `v_purchase_order_counts` provides business-wide tab counts, sent value, late deliveries and outstanding bills. Receiving reads lines for sent orders, and PO detail reads lines for the selected order. Inventory uses `v_inventory_valuation_difference` for its valuation comparison. Detailed finance and waste reports remain available through their original APIs.
 
 Migration 20261202000018 groups direct and component demand by item and date before filling empty days. The daily usage and reorder views retain their existing columns, numeric precision, rolling windows and business policies.
+
+Purchasing Auto-replenish uses `purchasing_needs(location_id, horizon_days, use_mrp, use_rop)` and `draft_purchasing_needs(location_id, horizon_days, use_mrp, use_rop, lines)` (RPC arguments use the p_ prefix). Each selected line supplies item_id, qty and the draft_qty seen in the preview. A stale selection fails atomically. Material Planning retains its existing company-wide RPCs.

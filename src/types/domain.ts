@@ -270,6 +270,12 @@ export interface MrpRow {
   beginning_on_hand: number; gross_req: number; scheduled_receipts: number; net_req: number; planned_order_qty: number;
   projected_on_hand: number; requirement_date: string | null; order_by_date: string | null; is_expedite: boolean;
 }
+export interface PurchasingNeed {
+  item_id: number; sku: string; name: string; uom: Uom; supplier_id: number | null; supplier_name: string | null;
+  unit_cost: number | null; firm_qty: number; qty: number; shortage: number; draft_qty: number;
+  on_hand: number; daily_usage: number; reorder_point: number; eoq: number;
+  need_date: string; order_by_date: string; reason: string; documents: string | null; pack_size: number;
+}
 export interface ReplenishSuggestion {
   item_id: number; sku: string; name: string; uom: Uom; supplier_id: number; supplier_name: string; qty: number;
   unit_cost: number; line_total: number; source: 'rop' | 'mrp' | 'rop+mrp'; rop_qty: number; mrp_qty: number;

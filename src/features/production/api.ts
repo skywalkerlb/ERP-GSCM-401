@@ -41,7 +41,7 @@ export function unwrap<T>(name: string, res: { data: unknown; error: PageResult[
 /** Refresh everything a Make action can change. */
 export function invalidateMake(qc: QueryClient): void {
   for (const key of [
-    queryKeys.production.all, queryKeys.forecast.all, queryKeys.bakeplan.all, queryKeys.freshness.all,
+    queryKeys.purchasing.all, queryKeys.production.all, queryKeys.forecast.all, queryKeys.bakeplan.all, queryKeys.freshness.all,
     queryKeys.inventory.all, queryKeys.transfers.all, queryKeys.finance.all, queryKeys.reports.all, queryKeys.events.all,
   ]) {
     void qc.invalidateQueries({ queryKey: key });
