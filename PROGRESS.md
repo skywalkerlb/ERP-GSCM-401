@@ -4,6 +4,8 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
+
 **2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
 
 - The company-wide Auto-replenish suggestion fix is live (Pages run 46771684232). Hosted Team 8 checks found no eligible automatic suggestions and confirmed a saved manual draft. The manual ordering option and both unavailable states passed frontend verification.
@@ -14,17 +16,29 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- None.
+- Customer signup patch is awaiting GitHub Pages publication and smoke verification.
 
 ## Next Steps
-1. Verify the Auto-replenish frontend release in GitHub Pages.
+1. Verify customer signup on GitHub Pages after publication.
 2. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
 3. Configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- None for the Auto-replenish change.
+- The Supabase response for the original failed customer signup is unavailable.
 
 ## Recent Changes
+### 2026-12-01: Validate customer email signup and recover shop access (Codex)
+- **What:** Added email syntax validation, actionable signup errors and a retry for shop access after Auth creates a session.
+- **Why:** Customer email signup showed a generic error. Hosted Supabase reproduced it with malformed email that the form accepted.
+- **How:** Match the hosted validation response to the email field. Use session hydration for the first profile load and the current session for retry.
+- **Files:** Auth provider, signup page, shared identity helper, signup verification, README, PROGRESS and progress archive.
+- **Preferences learned:** None.
+- **Correction sweep:** Checked customer signup on legacy and business-specific shop links, owner signup error handling and existing username and email sign-in.
+- **Rework:** Browser fixtures mirror the legacy Auth error payload. Form tests model a hydrated session as the signal to open the shop.
+- **Validation:** Live Auth returned HTTP 400 with validation_failed for malformed syntax. Disposable hosted email and username signup returned sessions, and synthetic accounts were cleaned up. The signup-only release passed the production build, design lint, all 114 JavaScript tests and the full browser suite under the GitHub Pages base path.
+- **Design review:** Reviewed field validation and shop retry in both themes at desktop and mobile widths. The shared Glazed Alert, Button and TextField use their existing styles and tokens. No design exceptions.
+- **Follow-ups:** Verify published behavior. The original failed response remains unavailable.
+
 ### 2026-12-01: Add manual ordering to Auto-replenish (Codex)
 - **What:** Added a New purchase order action and explained the empty and already-drafted suggestion states.
 - **Why:** Team 8 had zero eligible automatic suggestions and needed a way to choose items manually from the same screen.
@@ -132,17 +146,6 @@
 - **Validation:** Checked Git conflict state, synchronization, whitespace and documentation markers; no application changes authored.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Continue production verification and deferred discount rollout; retain the safety stash until local work is accepted.
-
-### 2026-11-30: Publish supplier scorecard and lead-time improvements (Codex)
-- **What:** Removed Suppliers subtitle; added fixed Watch=75/Excellent=90 guides, matching metric windows and fifth Average Actual Lead Time boxes on overall/detail pages with quoted averages underneath.
-- **Why:** The user requested these supplier changes and asked to push them to GitHub.
-- **How:** Shared Glazed StatCard and 180-day window; individual values use the database scorecard view, overall values average qualifying POs sent to first receipt, weighting each PO equally across active suppliers. Existing PO events invalidate the data query.
-- **Files:** Supplier pages/API/helper/metric, generic date filter, supplier/browser checks, README, PROGRESS and archive.
-- **Preferences learned:** Database-backed fifth metric, true timeframe, quote context and Title Case names recorded in README §8.1/§8.2.
-- **Correction sweep:** Both supplier views share the metric component/window; prior title, guide and timeframe changes included.
-- **Rework:** Prepared an independent release from origin/main to preserve deferred discount deployment and unrelated local tooling.
-- **Validation:** Implementation build/typecheck/design lint, four focused calculation/window tests and full both-theme/mobile browser suite pass. Exact supplier-only release typecheck, build, design lint, four focused tests and full browser suite also pass. Shared tokens/components retained; Title Case is the documented exception.
-- **Follow-ups:** Push main and verify Pages. No database/schema changes are required; discount rollout remains deferred.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

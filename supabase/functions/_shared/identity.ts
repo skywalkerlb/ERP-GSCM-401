@@ -15,6 +15,9 @@ export function usernameFromEmail(email: string | null | undefined): string | nu
 /** Public email signup must not impersonate an internal username identity. */
 export function isSignupEmail(value: string): boolean {
   const email = normalizeUsername(value);
-  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    && !email.endsWith(`@${USERNAME_DOMAIN}`);
+  const [local, domain, extra] = email.split('@');
+  return email.length <= 254 && local.length <= 64 && extra === undefined
+    && local.split('.').every(part => /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+$/u.test(part))
+    && Boolean(domain && domain !== USERNAME_DOMAIN && domain.includes('.')
+      && domain.split('.').every(label => /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?$/u.test(label)));
 }

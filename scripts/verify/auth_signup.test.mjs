@@ -47,29 +47,38 @@ function harness({ business = null, demo = false, session = null, profile = { us
 const valid = { username: ' Jane_Doe ', password: 'secret123' };
 test('signup rejects invalid usernames and passwords before sending a request', async () => {
   const app = harness();
-  for (const username of ['', 'ab', 'a'.repeat(31), 'jane@', '@example.com', 'jane@@example.com', 'jane doe@example.com', 'jane@users.glazed.invalid', 'jane doe', 'a-b', 'éclair']) {
-    assert.ok((await app.value.signUp({ ...valid, username })).error);
+  for (const username of ['', 'ab', 'a'.repeat(31), 'jane@', '@example.com', 'jane@@example.com', 'jane doe@example.com', 'jane@users.glazed.invalid', 'jane doe', 'a-b', 'éclair', 'jane<doe@example.com', 'jane..doe@example.com', 'jane@example..com']) {
+    assert.ok((await app.value.signUp({ ...valid, username })).fieldErrors.username);
   }
-  assert.ok((await app.value.signUp({ ...valid, password: 'short' })).error);
+  assert.ok((await app.value.signUp({ ...valid, password: 'short' })).fieldErrors.password);
   assert.equal(app.calls.length, 0);
 });
-test('signup normalizes username, requests no role or email callback and loads immediate profile', async () => {
+test('signup normalizes username, requests no role or email callback and establishes a session', async () => {
   const app = harness();
-  assert.equal((await app.value.signUp(valid)).profile.role, 'customer');
+  assert.equal((await app.value.signUp(valid)).error, undefined);
   assert.equal(app.calls[0].email, 'jane_doe@users.glazed.invalid');
   assert.equal(app.calls[0].options.data.username, 'jane_doe');
   assert.equal(Object.hasOwn(app.calls[0].options, 'emailRedirectTo'), false);
   assert.equal(Object.hasOwn(app.calls[0].options.data, 'role'), false);
   assert.equal(app.states.filter(s => s.index === 0).at(-1).value.user.id, 'new-user');
 });
-test('signup reports configuration, duplicate and profile failures without a check-email step', async () => {
+test('signup reports configuration and duplicate errors without a check-email step', async () => {
   const misconfigured = harness({ signupResult: { data: { session: null }, error: null } });
   assert.match((await misconfigured.value.signUp(valid)).error, /finish account setup/);
   const failed = harness({ signupResult: { data: {}, error: { code: 'email_exists' } } });
   assert.match((await failed.value.signUp(valid)).error, /Sign in instead/);
-  const profileFailure = harness(); profileFailure.failProfile({ code: '42501' });
-  assert.match((await profileFailure.value.signUp(valid)).error, /profile could not be loaded/);
-  assert.equal(profileFailure.states.filter(s => s.index === 0).at(-1).value.user.id, 'new-user');
+});
+test('signup exposes actionable errors for hosted email validation, weak passwords and throttling', async () => {
+  const input = { ...valid, username: 'jane@example.com' };
+  const request = error => harness({ signupResult: { data: {}, error } }).value.signUp(input);
+  const badFormat = await request({ status: 400, code: 'validation_failed', message: 'Unable to validate email address: invalid format' });
+  assert.match(badFormat.fieldErrors.username, /Enter a valid email address/);
+  const rejectedEmail = await request({ code: 'email_address_invalid' });
+  assert.match(rejectedEmail.fieldErrors.username, /choose a username/);
+  const weak = await request({ code: 'weak_password', message: 'Password is known to be weak' });
+  assert.match(weak.fieldErrors.password, /longer, stronger password/);
+  const limited = await request({ status: 429, message: 'Too Many Requests' });
+  assert.match(limited.error, /Wait a minute/);
 });
 test('username login normalizes case and existing email login is preserved', async () => {
   for (const [input, expected] of [[' Jane_Doe ', 'jane_doe@users.glazed.invalid'], [' Legacy@Example.com ', 'legacy@example.com']]) {
@@ -132,7 +141,8 @@ test('an invalidated selected membership reloads before using another business p
 test('email signup uses a real email identity and can sign in with the same normalized email', async () => {
   for (const username of [' Jane@Example.com ', 'Jane.Doe+orders@sub.example.com']) {
     const app = harness();
-    assert.equal((await app.value.signUp({ ...valid, username })).profile.role, 'customer');
+    assert.equal((await app.value.signUp({ ...valid, username })).error, undefined);
+    assert.equal(app.states.filter(s => s.index === 0).at(-1).value.user.id, 'new-user');
     assert.equal(app.calls[0].email, username.trim().toLowerCase());
     assert.equal(Object.hasOwn(app.calls[0].options.data, 'username'), false);
     assert.equal(Object.hasOwn(app.calls[0].options.data, 'role'), false);
@@ -152,6 +162,6 @@ test('email signup preserves business isolation, demo protection and duplicate h
   const duplicate = harness({ signupResult: { data: {}, error: { code: 'email_exists' } } });
   assert.match((await duplicate.value.signUp(input)).error, /Sign in instead/);
   const short = harness();
-  assert.ok((await short.value.signUp({ ...input, password: 'short' })).error);
+  assert.ok((await short.value.signUp({ ...input, password: 'short' })).fieldErrors.password);
   assert.equal(short.calls.length, 0);
 });

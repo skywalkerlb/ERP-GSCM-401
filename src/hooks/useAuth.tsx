@@ -15,14 +15,15 @@ export interface Profile {
   customer_id: number | null;
 }
 export interface AuthResult { error?: string }
-export function signupFieldErrors(input: { username: string; password: string }): Partial<Record<'username' | 'password', string>> {
+type SignupFields = { username: string; password: string };
+type SignupFieldErrors = Partial<Record<keyof SignupFields, string>>;
+const invalidSignupEmail = 'Enter a valid email address or choose a username.';
+
+export function signupFieldErrors(input: SignupFields): SignupFieldErrors {
   return {
     ...(!USERNAME_PATTERN.test(normalizeUsername(input.username)) && !isSignupEmail(input.username) ? { username: 'Enter a valid email or use 3–30 letters, numbers or underscores.' } : {}),
     ...(input.password.length < 6 ? { password: 'Use a password with at least 6 characters.' } : {}),
   };
-}
-export function validateSignup(input: { username: string; password: string }): string | null {
-  return Object.values(signupFieldErrors(input))[0] ?? null;
 }
 export interface AuthContextValue {
   session: Session | null;
@@ -31,31 +32,39 @@ export interface AuthContextValue {
   profileError: string | null;
   loading: boolean;
   signIn: (identifier: string, password: string) => Promise<AuthResult & { profile?: Profile | null }>;
-  signUp: (input: { username: string; password: string }) => Promise<AuthResult & { profile?: Profile | null }>;
+  signUp: (input: SignupFields) => Promise<AuthResult & { fieldErrors?: SignupFieldErrors }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<Profile | null>;
 }
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function isInvalidEmailFormat(code: string | undefined, message: string): boolean {
+  return (!code || code === 'validation_failed') && message.toLowerCase().includes('validate email address');
+}
+
 /** Return actionable errors without treating backend failures as an unassigned role. */
 export function friendlyAuthError(error: unknown): string {
-  const value = error as { code?: string; message?: string } | null;
+  const value = error as { code?: string; message?: string; status?: number } | null;
   const message = value?.message ?? '';
   switch (value?.code) {
     case 'invalid_credentials': return 'That username or email and password do not match. Check both or reset your password.';
     case 'email_not_confirmed': return 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.';
     case 'user_already_exists': case 'email_exists': return 'That account already exists. Sign in instead or choose another username or email.';
     case 'over_request_rate_limit': case 'over_email_send_rate_limit': return 'Too many attempts. Wait a minute and try again.';
-    case 'weak_password': return 'Use a password with at least 6 characters.';
+    case 'weak_password': return 'Choose a longer, stronger password with a mix of letters, numbers and symbols.';
+    case 'email_address_invalid': return 'Use a different email address.';
+    case 'signup_disabled': case 'email_provider_disabled':
+      return 'Account creation is unavailable. Ask the platform owner to check signup settings.';
     case 'PGRST205': case '42P01': return 'Account setup is unavailable. Ask the platform owner to finish backend setup, then try again.';
     case '42501': return 'Your account profile could not be loaded. Ask the platform owner to check your access.';
   }
+  if (isInvalidEmailFormat(value?.code, message)) return 'Enter a valid email address.';
   const m = message.toLowerCase();
   if (m.includes('invalid login')) return 'That username or email and password do not match. Check both or reset your password.';
   if (m.includes('email not confirmed')) return 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.';
   if (m.includes('already registered')) return 'That account already exists. Sign in instead or choose another username or email.';
-  if (m.includes('rate limit')) return 'Too many attempts. Wait a minute and try again.';
-  if (m.includes('fetch') || m.includes('network')) return 'Could not reach the server. Check your connection and try again.';
+  if (value?.status === 429 || m.includes('rate limit')) return 'Too many attempts. Wait a minute and try again.';
+  if (value?.status === 0 || m.includes('fetch') || m.includes('network')) return 'Could not reach the server. Check your connection and try again.';
   return 'The request could not be completed. Try again, or ask the platform owner for help.';
 }
 
@@ -183,24 +192,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) { return { error: friendlyAuthError(error) }; }
   }, [applyProfile]);
   const signUp = useCallback<AuthContextValue['signUp']>(async ({ username, password }) => {
-    const invalid = validateSignup({ username, password });
-    if (invalid) return { error: invalid };
+    const invalid = signupFieldErrors({ username, password });
+    if (Object.keys(invalid).length) return { fieldErrors: invalid };
     if (isDemo) return { error: 'Exit the demo before creating your account.' };
     try {
       const normalized = normalizeUsername(username);
-      const { data, error } = await supabase.auth.signUp({ email: isSignupEmail(normalized) ? normalized : usernameEmail(normalized), password,
-        options: { data: { ...(!isSignupEmail(normalized) ? { username: normalized } : {}), full_name: normalized, ...(selectedBusiness()?.slug && selectedBusiness()!.slug !== 'glazed' ? { registration_intent: 'business' } : {}) } } });
-      if (error) return { error: friendlyAuthError(error) };
+      const emailSignup = isSignupEmail(normalized);
+      const shop = selectedBusiness();
+      const { data, error } = await supabase.auth.signUp({
+        email: emailSignup ? normalized : usernameEmail(normalized), password,
+        options: { data: {
+          ...(!emailSignup ? { username: normalized } : {}),
+          full_name: normalized,
+          ...(shop?.slug && shop.slug !== 'glazed' ? { registration_intent: 'business' } : {}),
+        } },
+      });
+      if (error) {
+        if (emailSignup && (error.code === 'email_address_invalid'
+          || isInvalidEmailFormat(error.code, error.message))) {
+          return { fieldErrors: { username: invalidSignupEmail } };
+        }
+        const message = friendlyAuthError(error);
+        if (error.code === 'weak_password') return { fieldErrors: { password: message } };
+        return { error: message };
+      }
       if (!data.session || !data.user) return { error: 'Account setup is incomplete. Ask the platform owner to finish account setup, then try signing in again.' };
-      // Establish the session even if profile loading fails, so account setup can be retried.
+      // Session hydration owns the profile lookup and keeps the new session available for retry.
       setSession(data.session);
-      const next = await fetchProfileWithRetry(data.user.id);
-      applyProfile(next);
-      setCheckedUserId(data.user.id);
-      setProfileError(next ? null : 'Your account was created, but its profile is unavailable. Try signing in again.');
-      return next ? { profile: next } : { error: 'Your account was created, but its profile is unavailable. Try signing in again.' };
+      return {};
     } catch (error) { return { error: friendlyAuthError(error) }; }
-  }, [applyProfile]);
+  }, []);
   const signOut = useCallback(async () => {
     if (isDemo) { await exitDemo(); return; }
     const { error } = await supabase.auth.signOut();

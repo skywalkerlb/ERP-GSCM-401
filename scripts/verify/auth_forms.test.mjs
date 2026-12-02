@@ -15,16 +15,22 @@ const pages = compile('../../src/app/AuthPages.tsx', '\nexport const internals =
 const guard = compile('../../src/components/RequireRole.tsx');
 function mount(name, { base = '/', auth = {}, error = null, search = '', hash = '', guardProps = null } = {}) {
   const state = [], calls = [], exported = {}, pathHelpers = {}; let index = 0;
+  let signedUp = false;
   const pathCode = compile('../../src/lib/appUrl.ts').replaceAll('import.meta.env', '__env');
   vm.runInNewContext(pathCode, { exports: pathHelpers, __env: { BASE_URL: base }, URL, window: { location: { origin: 'https://glazed.example' } } });
   vm.runInNewContext(guardProps ? guard : pages, {
     exports: exported, ...pathHelpers, selectedBusiness: () => null, shopPath: (suffix = '') => '/shop' + suffix,
     require: () => ({ jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' }),
     useState: initial => { const i = index++; if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial; return [state[i], next => { state[i] = next; }]; },
-    useAuth: () => ({ session: null, profile: null, loading: false, profileError: null,
+    useAuth: () => ({ session: signedUp ? {} : null, profile: signedUp ? { role: 'customer' } : null, loading: false, profileError: null,
       signOut: async () => { calls.push(['signOut']); if (error) throw error; },
       refreshProfile: async () => { calls.push(['refreshProfile']); },
-      signUp: async input => { calls.push(['signUp', input]); return error ? { error: helpers.friendlyAuthError(error) } : { profile: { role: 'customer' } }; }, ...auth }),
+      signUp: async input => {
+        calls.push(['signUp', input]);
+        if (error) return { error: helpers.friendlyAuthError(error) };
+        signedUp = true;
+        return {};
+      }, ...auth }),
     useLocation: () => ({ state: null, pathname: '/private', search: '' }), useNavigate: () => to => { calls.push(['navigate', to]); }, homeFor: role => role === 'customer' ? '/shop' : '/',
     ...Object.fromEntries(['Link', 'Navigate', 'Alert', 'Button', 'Card', 'Logo', 'Skeleton', 'SkeletonLines', 'TextField', 'Select', 'ThemeToggle', 'EmptyState', 'BusinessSetupLink'].map(x => [x, x])),
     friendlyAuthError: helpers.friendlyAuthError, signupFieldErrors: helpers.signupFieldErrors,
@@ -96,7 +102,7 @@ test('signup enters shop immediately and duplicate errors keep retry form', asyn
   for (const error of [null, { code: 'email_exists' }]) {
     const app = mount('PortalSignupPage', { error }); field(app, 'Username or email', 'jane_doe'); field(app, 'Password', 'secret123'); await submit(app);
     if (error) assert.match(message(app, 'Could not create the account'), /Sign in instead/);
-    else assert.equal(app.calls.at(-1)[1], '/shop');
+    else assert.equal(find(app, 'Navigate').props.to, '/shop');
     assert.equal(app.calls[0][0], 'signUp');
     assert.equal(nodes(app.render()).some(n => n.type === 'Alert' && n.props.title === 'Check your email'), false);
   }
@@ -120,5 +126,5 @@ test('signup accepts an email address in the username field and opens the shop',
   await submit(app);
   assert.equal(app.calls[0][0], 'signUp');
   assert.equal(app.calls[0][1].username, 'Jane@Example.com');
-  assert.equal(app.calls.at(-1)[1], '/shop');
+  assert.equal(find(app, 'Navigate').props.to, '/shop');
 });

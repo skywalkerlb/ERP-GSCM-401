@@ -168,11 +168,10 @@ export function PortalLoginPage() {
   );
 }
 
-/** Username signup creates a customer and immediately opens the shop. */
+/** Customer signup signs in and opens the selected shop once access loads. */
 export function PortalSignupPage() {
-  const { signUp } = useAuth();
+  const { session, signUp, refreshProfile } = useAuth();
   const redirect = useRedirectIfSignedIn();
-  const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -189,11 +188,31 @@ export function PortalSignupPage() {
     setBusy(true);
     try {
       const result = await signUp({ username, password });
-      if (result.error) setError(result.error);
-      else if (result.profile) navigate(destination(result.profile, undefined), { replace: true });
+      if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+      else if (result.error) setError(result.error);
+      else setPassword('');
     } catch (cause) { setError(friendlyAuthError(cause)); }
     finally { setBusy(false); }
   }
+
+  async function retryShopAccess() {
+    setBusy(true);
+    setError('');
+    try {
+      if (!await refreshProfile()) setError('Shop access is still unavailable. Try again or contact the shop.');
+    } finally { setBusy(false); }
+  }
+
+  if (session) return (
+    <AuthFrame title="Open the shop">
+      <div className="auth-form">
+        <Alert tone="danger" title="Could not load shop access">{error || 'You are signed in. Try loading the shop again.'}</Alert>
+        <Button variant="primary" size="lg" disabled={busy} onClick={() => void retryShopAccess()}>
+          {busy ? 'Loading shop' : 'Retry shop access'}
+        </Button>
+      </div>
+    </AuthFrame>
+  );
 
   return (
     <AuthFrame title="Create your account" subtitle="Use your email or choose a username, then set a password.">

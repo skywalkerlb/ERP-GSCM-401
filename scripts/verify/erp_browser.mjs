@@ -190,29 +190,72 @@ try {
       assert.equal(await page.getByLabel("Private setup code").count(), 0);
       await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-create-business-${size}-${theme}.png`, fullPage: true });
       assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > window.innerWidth), false);
-      let signupPayload;
+      const signupPayloads = [];
+      let profileRequests = 0;
+      let signupError = { error_code: "validation_failed", msg: "Unable to validate email address: invalid format" };
+      let failProfile = true;
+      const business = { business_id: "00000000-0000-4000-8000-000000000002", name: "Second Shop", slug: "second-shop" };
+      const customerProfile = { ...business, user_id: user.id, full_name: "Browser tester", role: "customer", home_location_id: null, customer_id: 1 };
       await page.route("http://127.0.0.1:54321/**", async route => {
         const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
-        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 200, headers });
-        if (new URL(route.request().url()).pathname === "/auth/v1/signup") {
-          signupPayload = route.request().postDataJSON();
-          return route.fulfill({ status: 422, headers, contentType: "application/json", body: JSON.stringify({ code: "email_exists", msg: "Already registered" }) });
+        const request = route.request();
+        if (request.method() === "OPTIONS") return route.fulfill({ status: 200, headers });
+        const endpoint = new URL(request.url()).pathname.split("/").pop();
+        let result = [];
+        if (endpoint === "signup") {
+          const payload = request.postDataJSON();
+          signupPayloads.push(payload);
+          if (signupError) return route.fulfill({ status: 400, headers, json: signupError });
+          result = {
+            access_token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ.test",
+            refresh_token: "test", expires_in: 3600, token_type: "bearer", user: { ...user, email: payload.email },
+          };
+        } else if (endpoint === "resolve_business") result = [business];
+        else if (endpoint === "list_business_memberships") result = [];
+        else if (endpoint === "ensure_business_customer") {
+          assert.equal(request.headers()["x-business-id"], business.business_id);
+          result = customerProfile;
+        } else if (endpoint === "profiles") {
+          assert.equal(request.headers()["x-business-id"], business.business_id);
+          profileRequests++;
+          if (failProfile) return route.fulfill({ status: 403, headers, json: { code: "42501", message: "Profile temporarily unavailable" } });
+          result = customerProfile;
         }
-        const result = new URL(route.request().url()).pathname.endsWith("/resolve_business")
-          ? [{ business_id: "00000000-0000-4000-8000-000000000001", name: "Glazed", slug: "glazed" }] : [];
-        return route.fulfill({ headers, contentType: "application/json", body: JSON.stringify(result) });
+        return route.fulfill({ headers, json: result });
       });
-      await page.goto(appOrigin + "/shop/signup");
+      await page.goto(appOrigin + "/b/second-shop/shop/signup");
       await page.getByRole("heading", { name: "Create your account" }).waitFor();
-      await page.getByLabel("Username or email").fill(" Jane.Doe+orders@Example.com ");
+      const createAccount = page.getByRole("button", { name: "Create account", exact: true });
+      await page.getByLabel("Username or email").fill("jane<doe@example.com");
       await page.getByLabel("Password").fill("secret123");
-      await page.getByRole("button", { name: "Create account", exact: true }).click();
-      await page.getByText(/Sign in instead or choose another username or email/).waitFor();
+      await createAccount.click();
+      await page.getByText("Enter a valid email or use 3–30 letters, numbers or underscores.").waitFor();
+      assert.equal(signupPayloads.length, 0);
+      await page.getByLabel("Username or email").fill(" Jane.Doe+orders@Example.com ");
+      await createAccount.click();
+      await page.getByText("Enter a valid email address or choose a username.").waitFor();
+      const [signupPayload] = signupPayloads;
       assert.equal(signupPayload.email, "jane.doe+orders@example.com");
       assert.equal(Object.hasOwn(signupPayload.data, "username"), false);
       assert.equal(Object.hasOwn(signupPayload.data, "role"), false);
       assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > window.innerWidth), false);
       await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-signup-${size}-${theme}.png`, fullPage: true });
+      signupError = null;
+      const usernameSignup = size === "mobile";
+      if (usernameSignup) await page.getByLabel("Username or email").fill(" Jane_Doe ");
+      await createAccount.click();
+      const retry = page.getByRole("button", { name: "Retry shop access" });
+      await retry.waitFor();
+      assert.equal(signupPayloads.at(-1).email, usernameSignup ? "jane_doe@users.glazed.invalid" : signupPayload.email);
+      assert.equal(signupPayloads.at(-1).data.registration_intent, "business");
+      assert.equal(profileRequests, 1);
+      assert.equal(await page.locator("body").evaluate(el => el.scrollWidth > window.innerWidth), false);
+      await page.screenshot({ animations: "disabled", path: `/private/tmp/glazed-signup-retry-${size}-${theme}.png`, fullPage: true });
+      failProfile = false;
+      await retry.click();
+      await page.waitForURL(appOrigin + "/b/second-shop/shop");
+      assert.equal(signupPayloads.length, 2);
+      assert.equal(profileRequests, 2);
       await context.close();
     }
   }
