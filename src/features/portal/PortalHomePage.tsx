@@ -8,6 +8,7 @@ import { rpcErrorMessage } from '@/lib/rpc';
 import type { CatalogRow } from '@/types/domain';
 import { groupCatalog, useCatalog, type CatalogItem } from './api';
 import { useCart } from './cartStore';
+import { ProductImage } from './ProductImage';
 import './portal.css';
 
 const OTHER = 'Other';
@@ -120,6 +121,7 @@ export default function PortalHomePage() {
             const rows = shopId === null ? [...item.byShop.values()].sort((a, b) => a.location_id - b.location_id) : [item.byShop.get(shopId)];
             return (
               <Card key={item.item_id} className="shop-card">
+                <ProductImage name={item.name} src={item.image_url} />
                 <div className="shop-card__top">
                   <div>
                     <h2 className="shop-card__name text-h3">{item.name}</h2>

@@ -5,7 +5,10 @@
 
 ## Current Status
 **2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Source ad4ea57 is live on GitHub Pages (successful run 46785432230); HTTP 200 and the published MRP bundle include all new guidance.
+**2026-12-01: Product photo support is deployed to both Supabase projects.** Staff can upload and replace an item photo; catalog cards and cart lines show it, with a placeholder when missing. The real project has migration `20261201000002_product_images`; the public demo has the same migration plus its previously pending, default-off shop-production prerequisite.
 
+- GitHub publication is still pending; pushing main will publish the frontend through Pages.
+- The image bucket serves sellable product photos; manager upload policies and each image path are scoped to business membership and item. Upload authorization does not depend on a custom CORS header.
 **2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
 
 **2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
@@ -14,15 +17,16 @@
 **2026-12-01: Team 8 consolidation is live.** Glazed Team 8 has exactly three active shop locations: Provo, Orem and Salt Lake. Each shop holds ingredients and produces its own batches; separate kitchens are removed. Additional shops remain allowed. Existing kitchen inventory and all location-linked history are merged into the matching city shops.
 - All 21 shop/flavor balances remain 30 fresh donuts: 210 per shop, 630 total. Inventory value remains $6,637.52 and matches the general ledger. Costs, stock, sales and journal postings passed exact preservation checks.
 - Scoped private backup contains 145,077 Team 8 rows and shared schema metadata, with no Auth records. Local rehearsal and live atomic merge passed; proofs remain in ignored .env.shop-production/. Other businesses and public demo were not consolidated.
-- Real backend has the new shop-production migration (40 total); demo retains its 39-migration release. Existing manufactured kits, reports, MRP, discounts, registration and tenant boundaries are preserved.
+- Both projects now have 41 migrations through product photos; optional shop production remains off by default in the demo. Team 8's shop-production setting is enabled only for its real business. Manufactured kits, reports, MRP, discounts, registration and tenant boundaries are preserved.
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
 - Customer signup published-site smoke verification remains a prior follow-up.
+- Product photo frontend publication and Pages verification remain in flight.
 
 ## Next Steps
-1. Check the refreshed Team 8 material-plan message when reviewing its current demand; no business records were changed to manufacture suggestions.
-2. Verify customer signup on GitHub Pages; its publication succeeded in run 46782925529, but a signed-in smoke remains a prior follow-up.
+1. Verify product photo upload/display and complete the outstanding customer signup smoke on GitHub Pages.
+2. Review the material-plan message when current Team 8 demand is available; no authenticated live shortage diagnosis is claimed.
 3. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
 4. Configure SMTP before staff invitations.
 
@@ -54,6 +58,18 @@
 - **Validation:** Live Auth returned HTTP 400 with validation_failed for malformed syntax. Disposable hosted email and username signup returned sessions, and synthetic accounts were cleaned up. The signup-only release passed the production build, design lint, all 114 JavaScript tests and the full browser suite under the GitHub Pages base path.
 - **Design review:** Reviewed field validation and shop retry in both themes at desktop and mobile widths. The shared Glazed Alert, Button and TextField use their existing styles and tokens. No design exceptions.
 - **Follow-ups:** Verify published behavior. The original failed response remains unavailable.
+
+### 2026-12-01: Add customer-facing product photos (Codex)
+- **What:** Added item photo upload/replacement, customer catalog/cart display and placeholder, plus the business-scoped public storage bucket, customer image RPC and role-checked photo-path update RPC.
+- **Why:** Customers need to see photos of the products offered.
+- **How:** One public product image per item, owner/admin/manager upload, strict business/item path checks, JPEG/PNG/WebP up to 5 MB. Photo updates use a narrow RPC because existing item-row writes are manager-only; replacement upload metadata allows immediate revalidation.
+- **Files:** Item editor, product photo component, customer catalog/cart, items and portal CSS, domain types, RPC, migration, README and CONTRACT.
+- **Preferences learned:** Use owner-provided product photos; no generated product imagery.
+- **Correction sweep:** N/A.
+- **Rework:** None.
+- **Validation:** Production migration applied; demo migrations 20261201000001 (default-off prerequisite) and 20261201000002 applied. Remote migration histories confirmed. `sh scripts/check-design.sh --all` passed; no tests were run locally.
+- **Design review:** Glazed Button/Alert and token-based surfaces, borders and radii; tokens work in both themes. Title Case photo labels follow the user preference, marked `ds-exception:` and logged in README §8.1. No other deviations.
+- **Follow-ups:** Push frontend changes to GitHub main and verify Pages.
 
 ### 2026-12-01: Add manual ordering to Auto-replenish (Codex)
 - **What:** Added a New purchase order action and explained the empty and already-drafted suggestion states.
@@ -138,18 +154,6 @@
 - **Validation:** 102 JS tests, production build (including typecheck), design lint and full mocked browser suite pass. Signup request/duplicate-error coverage and visual review pass in both themes on desktop/mobile using system Chrome outside the sandbox. Hosted signup was not mutated.
 - **Design review:** Existing Glazed TextField and tokens retained; both themes reviewed at 1440px and 390px without overflow. No design exceptions.
 - **Follow-ups:** Local only; no publication requested.
-
-### 2026-11-30: Remove navigation wordmark punctuation (Codex)
-- **What:** Changed the top-left navigation brand to "Glazed" on desktop and the mobile drawer.
-- **Why:** The user requested removal of the exclamation point.
-- **How:** Updated the shared staff shell brand and removed its obsolete design exception.
-- **Files:** src/app/AppShell.tsx, README.md, PROGRESS.md and progress archive.
-- **Preferences learned:** Navigation branding has no exclamation point, replacing the earlier sidebar exception.
-- **Correction sweep:** Searched project branding and exception references; fixed the single UI instance and both current README references. Historical logs retained.
-- **Rework:** None.
-- **Validation:** Source sweep and design lint; no styling or behavior changes.
-- **Design review:** Shared SidebarNav and theme tokens retained for both themes; no design exceptions.
-- **Follow-ups:** Local change only; preserve unrelated in-flight work.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

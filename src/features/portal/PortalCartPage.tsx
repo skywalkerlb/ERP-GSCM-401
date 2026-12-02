@@ -12,6 +12,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { rpc, rpcErrorMessage } from '@/lib/rpc';
 import { groupCatalog, useCatalog, useShops, type ShopInfo } from './api';
 import { useCart } from './cartStore';
+import { ProductImage } from './ProductImage';
 import './portal.css';
 
 const DAYS_AHEAD = 14;
@@ -180,6 +181,7 @@ export default function PortalCartPage() {
               const short = row && l.qty > row.available_qty;
               return (
                 <div key={l.item_id} className="shop-cart-line">
+                  <ProductImage name={l.item.name} src={l.item.image_url} compact />
                   <div>
                     <div className="text-body-strong">{l.item.name}</div>
                     <div className="text-body-sm gz-muted">{formatMoney(l.item.list_price)} each</div>

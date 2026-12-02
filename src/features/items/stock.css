@@ -12,6 +12,8 @@
 .stk-cell-input { width: calc(var(--space-12) * 2); }
 .stk-cell-input .gz-input input { text-align: right; font-variant-numeric: tabular-nums; }
 .stk-cell-select { width: calc(var(--space-12) * 3); }
+.item-photo-preview { display: flex; align-items: center; justify-content: center; width: calc(var(--space-12) * 2); aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.item-photo-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .stk-sub { display: block; color: var(--ink-muted); font-size: inherit; }
 .stk-right { text-align: right; }
 .stk-toolbar-field { width: calc(var(--space-12) * 5); }

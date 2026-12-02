@@ -77,7 +77,8 @@ export interface Supplier {
   notes: string | null; is_active: boolean;
 }
 export interface Item {
-  id: number; sku: string; name: string; category: string | null; barcode: string | null; item_type: ItemType;
+  id: number; business_id: string; sku: string; name: string; category: string | null; barcode: string | null; item_type: ItemType;
+  image_path: string | null;
   is_sellable: boolean; is_purchasable: boolean; is_manufactured: boolean; uom: Uom; list_price: number | null;
   reorder_point: number; safety_stock_override: number | null; preferred_supplier_id: number | null;
   lead_time_days: number; shelf_life_days: number | null;
@@ -226,7 +227,9 @@ export interface ItemAvailability {
 export interface CatalogRow {
   location_id: number; location_code: string; location_name: string; item_id: number; sku: string; name: string;
   category: string | null; list_price: number; available_qty: number; in_stock: boolean; est_available_date: string;
+  image_url?: string | null;
 }
+export interface CustomerProductImage { item_id: number; image_path: string }
 export interface InventoryValuationRow {
   item_id: number; sku: string; name: string; category: string | null; item_type: ItemType; uom: Uom;
   location_id: number; location_code: string; location_name: string; qty_on_hand: number; qty_fresh: number;

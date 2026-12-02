@@ -14,7 +14,7 @@
  */
 import { supabase } from '@/lib/supabase';
 import type {
-  ApOpenBill, AutoReplenishParams, AutoReplenishPo, BuildBakePlanParams, CancelSalesOrderParams, CatalogRow,
+  ApOpenBill, AutoReplenishParams, AutoReplenishPo, BuildBakePlanParams, CancelSalesOrderParams, CatalogRow, CustomerProductImage,
   CloseBusinessDayParams, CloseBusinessDayResult, CompleteProductionOrderParams, CompleteProductionOrderResult,
   CompleteSaleParams, CompleteSaleResult, CreateCustomerParams, CreateProductionOrderParams, CreatePurchaseOrderParams,
   CreateSalesOrderParams, CreateTransferParams, FulfillSalesOrderParams, ForecastAccuracy, GenerateForecastParams,
@@ -89,6 +89,8 @@ export const rpc = {
   cancelSalesOrder: (p: CancelSalesOrderParams) => call<void>('cancel_sales_order', p),
   getMyOrders: () => call<MyOrder[]>('get_my_orders'),
   getCatalogAvailability: () => call<CatalogRow[]>('get_catalog_availability'),
+  getCustomerProductImages: () => call<CustomerProductImage[]>('get_customer_product_images'),
+  setItemProductImage: (p: { item_id: number; image_path: string | null }) => call<void>('set_item_product_image', p),
 
   // stock
   createTransfer: (p: CreateTransferParams) => call<number>('create_transfer', p),

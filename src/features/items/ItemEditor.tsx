@@ -10,6 +10,7 @@ import {
   toNumber, updateBomLine, upsertItemSupplier, useAction, useBomLines, useItemCosts, useItemSuppliers, useItems, useSuppliers,
 } from './api';
 import { ItemCell, ItemPicker, plural } from './ui';
+import { ProductPhotoField } from './ProductPhotoField';
 
 type Tab = 'details' | 'suppliers' | 'recipe';
 const TYPES: ItemType[] = ['raw', 'packaging', 'finished', 'resale', 'kit'];
@@ -149,6 +150,7 @@ function Editor({ item, onClose, onCreated, categories }: { item: Item | null; o
               <Checkbox label="Made in house" checked={f.is_manufactured} onChange={(e) => set('is_manufactured', e.target.checked)} />
               <Checkbox label="Active" checked={f.is_active} onChange={(e) => set('is_active', e.target.checked)} />
             </div>
+            {item && <ProductPhotoField item={item} />}
             <datalist id="item-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
             {error && <Alert tone="danger" title={error} />}
           </>

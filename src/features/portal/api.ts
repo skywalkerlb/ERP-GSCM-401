@@ -8,8 +8,11 @@ import type { CatalogRow } from '@/types/domain';
 export function useCatalog() {
   return useQuery({
     queryKey: queryKeys.catalog.scope('availability'),
-    queryFn: async (): Promise<CatalogRow[]> =>
-      (await rpc.getCatalogAvailability()).map((r) => ({ ...r, list_price: Number(r.list_price), available_qty: Number(r.available_qty) })),
+    queryFn: async (): Promise<CatalogRow[]> => {
+      const [availability, images] = await Promise.all([rpc.getCatalogAvailability(), rpc.getCustomerProductImages()]);
+      const imageUrls = new Map(images.map((image) => [image.item_id, supabase.storage.from('product-images').getPublicUrl(image.image_path).data.publicUrl]));
+      return availability.map((r) => ({ ...r, image_url: imageUrls.get(r.item_id) ?? null, list_price: Number(r.list_price), available_qty: Number(r.available_qty) }));
+    },
   });
 }
 
@@ -19,6 +22,7 @@ export interface CatalogItem {
   name: string;
   category: string | null;
   list_price: number;
+  image_url: string | null;
   byShop: Map<number, CatalogRow>;
 }
 
@@ -28,7 +32,7 @@ export function groupCatalog(rows: CatalogRow[]): CatalogItem[] {
   for (const r of rows) {
     let item = map.get(r.item_id);
     if (!item) {
-      item = { item_id: r.item_id, sku: r.sku, name: r.name, category: r.category, list_price: r.list_price, byShop: new Map() };
+      item = { item_id: r.item_id, sku: r.sku, name: r.name, category: r.category, list_price: r.list_price, image_url: r.image_url ?? null, byShop: new Map() };
       map.set(r.item_id, item);
     }
     item.byShop.set(r.location_id, r);
