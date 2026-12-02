@@ -1,3 +1,4 @@
+import { useEventRefresh } from '@/hooks/useRealtimeInvalidation';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -38,7 +39,9 @@ export default function ItemLedgerPage() {
   const [locFilter, setLocFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
 
+  const refresh = useEventRefresh();
   const ledgerQ = useQuery({
+    ...refresh,
     queryKey: queryKeys.inventory.scope('ledger', { itemId, page, locFilter, typeFilter }),
     enabled: Number.isFinite(itemId),
     queryFn: () => fetchLedgerPage(itemId, page, {
@@ -47,6 +50,7 @@ export default function ItemLedgerPage() {
     }),
   });
   const costHistoryQ = useQuery({
+    ...refresh,
     queryKey: queryKeys.inventory.scope('cost-history', { itemId }),
     enabled: Number.isFinite(itemId),
     queryFn: () => fetchCostHistory(itemId),

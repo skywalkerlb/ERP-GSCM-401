@@ -1,11 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { FALLBACK_REFETCH_MS } from '@/lib/queryClient';
 import { keysForTopic } from '@/lib/realtimeTopics';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useToast } from '@/components/Toast';
 import { useAuth } from './useAuth';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'offline';
+
+export const RealtimeStatusContext = createContext<ConnectionStatus>('connecting');
+
+/** Use only for reads whose inputs have broadcast events. Clock-dependent reads keep polling. */
+export function useEventRefresh() {
+  const status = useContext(RealtimeStatusContext);
+  return { refetchInterval: status === 'live' ? false as const : FALLBACK_REFETCH_MS, meta: { eventRefresh: true } };
+}
 
 /** A row of `app_events`. */
 export interface AppEvent {
@@ -39,16 +48,28 @@ export function useRealtimeInvalidation(options: { toasts?: boolean } = {}): { s
   const customer = profile?.role === 'customer';
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !userId || !businessId) return;
     setStatus('connecting');
+    if (!isSupabaseConfigured || !userId || !businessId) return;
+    let active = true;
+    // Reads can finish before the initial join, or while reconnecting.
+    let needsCatchUp = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending = new Set<string>();
+    const flush = () => {
+      timer = undefined;
+      const domains = new Set(pending);
+      pending.clear();
+      void queryClient.invalidateQueries({ predicate: q => domains.has(String(q.queryKey[0])) });
+    };
     const channel = supabase
       .channel(`business:${businessId}:${customer ? `customer:${userId}` : 'events'}`, { config: { private: true } })
       .on('broadcast', { event: 'app-event' }, (message) => {
         const event = message.payload as AppEvent & { business_id?: string };
-        if (event.business_id !== businessId) return;
+        if (!active || event.business_id !== businessId) return;
         for (const queryKey of keysForTopic(event.topic)) {
-          void queryClient.invalidateQueries({ queryKey });
+          pending.add(String(queryKey[0]));
         }
+        timer ??= setTimeout(flush, 200);
         const now = Date.now();
         if (toasts && event.summary && event.actor_id && event.actor_id !== userId && now - lastToast.current > 800) {
           lastToast.current = now;
@@ -56,10 +77,19 @@ export function useRealtimeInvalidation(options: { toasts?: boolean } = {}): { s
         }
       })
       .subscribe((s) => {
-        if (s === 'SUBSCRIBED') setStatus('live');
-        else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') setStatus('offline');
+        if (!active) return;
+        if (s === 'SUBSCRIBED') {
+          setStatus('live');
+          if (needsCatchUp) void queryClient.invalidateQueries({ predicate: q => q.meta?.eventRefresh === true });
+          needsCatchUp = false;
+        } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
+          needsCatchUp = true;
+          setStatus('offline');
+        }
       });
     return () => {
+      active = false;
+      clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
   }, [userId, businessId, customer, queryClient, toasts]);

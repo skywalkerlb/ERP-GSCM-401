@@ -90,6 +90,24 @@ All are `SECURITY DEFINER`, `set search_path = public`, executable by `authentic
 Behavior notes
 - `complete_sale` accepts a per-sale exemption reason of 1–250 characters after trimming. When supplied for POS, it persists `sales.tax_exemption_reason` and uses zero tax for the total, tender and journal. Returns use the original tax collected. Exchange purchases use the current shop rate.
 - Checkout expands the whole sale into physical requirements and rechecks them after locking the relevant items. POS subtracts outstanding confirmed fresh-stock allocations before selling. Confirmed order placement takes the same item locks. Fulfillment checks physical fresh stock so the order can use its reservation. `get_checkout_stock` provides both quantities for staff previews without exposing cost or customer details.
+
+To inspect fresh units available for sale after reservations, run this read with a cashier or manager's business context. It uses the same component quantities as the register.
+
+```sql
+with shops as materialized (select id, name from public.locations where kind = 'shop' and is_active)
+select l.name as location, i.sku,
+       case when bool_or(s.stock_item_id <> s.item_id)
+            then floor(min(s.unreserved / s.qty_per))
+            else min(s.unreserved / s.qty_per) end as fresh_available_unreserved
+from shops l
+cross join lateral jsonb_to_recordset(public.get_checkout_stock(l.id))
+  as s(item_id bigint, stock_item_id bigint, condition text, unreserved numeric, qty_per numeric)
+join public.items i on i.id = s.item_id
+where s.condition = 'fresh'
+group by l.id, l.name, i.id, i.sku
+order by l.name, i.sku;
+```
+
 - `complete_sale`/`fulfill_sales_order`: only at `kind = 'shop'` locations. Stock out per line at weighted average cost; `sale_lines.unit_cost/cogs_total` stored; journal Dr 1000 total, Dr 4200 discounts, Cr 4000 gross, Cr 2100 tax, Dr 5000 / Cr 1200 cogs. `channel = 'history_batch'` (with `ticket_count`) is honored only for system sessions; everyone else gets `pos`.
 - `fulfill_sales_order` uses the unit prices stored on the order, fails with the shortage list if stock is missing, sets `so_lines.qty_fulfilled`, status `fulfilled`, `sale_id`. Only `placed` orders.
 - `process_return`: location = the sale's shop. Restock puts stock back at the original sale cost (reverses the original ledger rows proportionally, so ordinary kits restore components and manufactured kits restore finished stock). Exchange creates a `channel='exchange'` sale in the same call; cash is netted by `net_due`.

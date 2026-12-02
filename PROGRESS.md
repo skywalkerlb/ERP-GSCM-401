@@ -4,16 +4,17 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02.** The shared camera fix passed the Team 8 photo replay and both-theme browser checks. It is ready for the GitHub Pages release.
+**2026-12-02.** The shared camera fix is live in Pages run 46918908106. Migration 20261202000015 is verified on both hosted databases. This release publishes the client timeout fixes through GitHub Pages.
 
 **2026-12-02.** The requested ten-supplier catalog is live for Glazed Team 8 on the persistent backend, with all 22 purchased items linked and preferred consistently in purchasing, inventory and planning. Simulated suppliers 16/17 are inactive to retain PO/AP history; unused Flour Supplier 20 is deleted. PO-01104 now belongs to Webb Family Farm ($2,926.50); Spiced Incorp. has PO-01105 ($616). Combined quantities/value are preserved. Eggs is assigned to Smith's Shop following the user's clarification. Existing quotes, other item settings, stock, ledger and historical documents are preserved.
 
 ## In-flight Work
-- Supplier replacement and Eggs assignment are live and recorded on GitHub. The camera update publishes through the GitHub Pages workflow.
+- Supplier replacement and Eggs assignment are live and recorded on GitHub. The item-history index is ready and valid in both environments.
 - The prior ingredient planning proposal remains unapplied and must be rebased to the new supplier catalog before use.
 
 ## Next Steps
-1. Verify the published camera asset and check the printed Team 8 sheet with a physical phone camera.
+- Compare similarly busy traffic after rollout with 140 REST statement timeouts, 122 REST 5xx, 532 membership reads and 39 full reconciliations across 3,299 REST requests (Dec 2, 07:28–08:28 Mountain).
+1. Check the printed Team 8 sheet with a physical phone camera.
 2. Resolve the separate lead-time choice and rebase ingredient demand planning to the ten-supplier catalog before applying it.
 3. Retain private supplier, inventory and finance backups. Product photos and SMTP remain follow-ups.
 
@@ -21,6 +22,19 @@
 - Use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
 
 ## Recent Changes
+### 2026-12-02: Reduce database timeouts (Codex)
+- **What:** Reduced recurring reads for memberships, finance and ledger history. Added a tenant/item history index and an order status recheck after failed fulfillment.
+- **Why:** 140 REST statements timed out in the incident hour. Six Auth errors occurred in the same window.
+- **How:** Reused the account membership response and balance RPC, coalesced events, kept timed stock refresh, and suppressed statement-timeout retries.
+- **Files:** Client refresh, auth, dashboard, inventory, finance, orders, item-history migration, README and verification.
+- **Preferences learned:** None.
+- **Correction sweep:** Checked the seven permission failures and searched tracked SQL for the invalid diagnostic column. All seven occurred within 150 ms. An anonymous 401 was visible on the gateway. The invalid column appeared in a direct SQL session. The corrected fresh-stock query in the Supabase contract returned 33 shop/item rows.
+- **Rework:** Selected an active shop for the local benchmark. Updated the browser fixture with checkout stock and waited for the forecast response before checking its help text.
+- **Validation:** Authenticated concurrent reads on 63,180 ledger rows. The balance matched full reconciliation (815 vs 1,968 shared-buffer hits). Item history used the tenant/item index and filtered zero unrelated rows. Tenant isolation, checkout/fulfillment SQL, timeout/reconnect tests, TypeScript, design lint and isolated two-theme browser checks passed, including recovery after a committed fulfillment lost its response.
+- **Design review:** Full design lint passed. Checked Glazed Select, Button, Alert and Dialog props, visible labels, focus styling, dialog accessibility, one primary action per order state, and the recovery message. Light and dark order workflows passed. No deviations or new ds-exceptions.
+- **Rollout:** Applied the item-history migration to demo then persistent and verified the stored SQL and index definition, readiness and validity on each. The persistent backend has all 48 migrations. The demo has 47 and excludes its documented production-only finance migration.
+- **Follow-ups:** Compare similarly busy production windows after rollout.
+
 ### 2026-12-02: Target in-app camera barcode scans (Codex)
 - **What:** Decode Code 128 inside the visible guide, confirm across scan lines and frames, and suppress repeat reads of a held label in receiving.
 - **Why:** Team 8 reported that aiming the camera at one item sometimes opened a neighboring item.
@@ -29,9 +43,9 @@
 - **Preferences learned:** Center and confirm a barcode before acting on it, as recorded in README §8.5.
 - **Correction sweep:** Scan or Search, POS, stock item pickers and receipt returns use the shared camera. Catalog codes and item IDs were verified with read-only queries.
 - **Rework:** A browser regression exposed that a clipped neighbor can interrupt a centered label. The decoder tries narrower centered windows before it expands to the full guide. Integrated the latest supplier documentation and scripts from GitHub main.
-- **Validation:** Reproduced Milk and Sprinkles wrong-neighbor reads with the old decoder. The new decoder matched all 29 live Team 8 item IDs at original size and 640-pixel guide width. Production build, typecheck, design lint, 136 JavaScript tests and the full Pages-prefix browser suite passed. Camera tests verified correct ledger/cart item, off-guide and ambiguous labels, repeat receiving, receipt lookup and stream cleanup in both themes.
+- **Validation:** Reproduced Milk and Sprinkles wrong-neighbor reads with the old decoder. The new decoder matched all 29 live Team 8 item IDs at original size and 640-pixel guide width. Production build, typecheck, design lint, 136 JavaScript tests and the full Pages-prefix browser suite passed. Camera tests verified correct ledger/cart item, off-guide and ambiguous labels, repeat receiving, receipt lookup and stream cleanup in both themes. Pages run 46918908106 succeeded and the published scanner passed the same camera browser checks with mocked database requests.
 - **Design review:** Reviewed the guide, Glazed dialog, labeled input and focus behavior at desktop light and mobile dark sizes. No design exceptions.
-- **Follow-ups:** Verify GitHub Pages and check the printed sheet with a physical phone camera.
+- **Follow-ups:** Check the printed sheet with a physical phone camera.
 
 ### 2026-12-02: Publish supplier catalog updates (Codex)
 - **What:** Package the ten-supplier replacement, Eggs assignment and current ERP documentation for GitHub main.
@@ -128,18 +142,6 @@
 - **Validation:** The isolated restore passed posting, repeat-run and tagged rollback checks. Independent live verification found balanced journals, no overdue simulated bills on the run date, 159 open simulated bills with $31,010.86 outstanding, and $206,584.83 in direct costs included in Sales and P&L.
 - **Design review:** No UI files changed.
 - **Follow-ups:** None for this deployment. The private preflight snapshot and verification proofs are retained.
-
-### 2026-12-02: Integrate finance reporting and preserve latest ERP changes (Codex)
-- **What:** Published Team 8 finance source, retained the latest POS/supplier release, and prepared a guarded schema rollback matching the deployed account migration.
-- **Why:** The user authorized publishing the finance work and wants a clear recovery path.
-- **How:** Preserved teammate commit `e892275`, including migration `20261202000010_realistic_cost_accounts`. Pages runs `46801177829` and `46802863293` succeeded. The schema rollback restores the prior report functions and stops if journal postings or expense rows use the added accounts. Team 8 expense and AP transactions are still pending.
-- **Files:** Finance scripts, schema rollback, README, PROGRESS, architecture, Supabase contract and progress archive.
-- **Preferences learned:** Cost estimates and supplier settlement apply to Team 8 simulation only.
-- **Correction sweep:** Kept direct production labor and packaging aligned across the Sales summary and P&L; kept other businesses and demo data outside the historical postings.
-- **Rework:** Fetched current main and reconciled the migration rename while retaining teammate POS, supplier, hook and verification updates.
-- **Validation:** Pages workflow successes confirmed. No local tests run and no financial data posted by this turn. Latest repository status records 45 migrations on both Supabase projects, including finance accounts.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** Apply the Team 8 estimate and overdue-bill scripts after secure access to the persistent Supabase project is available.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

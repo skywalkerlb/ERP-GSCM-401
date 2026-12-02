@@ -6,7 +6,9 @@ import { queryClient } from '@/lib/queryClient';
 import { USERNAME_PATTERN, normalizeUsername, usernameEmail, isSignupEmail } from '../../supabase/functions/_shared/identity';
 
 export type AppRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'baker' | 'customer';
+type Membership = { business_id: string; name: string; slug: string; role: AppRole };
 export interface Profile {
+  memberships?: Membership[];
   user_id: string;
   business_id?: string;
   full_name: string | null;
@@ -73,7 +75,7 @@ let businessReloadPending = false;
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const memberships = await supabase.rpc('list_business_memberships');
   if (memberships.error) throw memberships.error;
-  const rows = memberships.data as Array<Profile & { business_id: string; name: string; slug: string }>;
+  let rows = (memberships.data ?? []) as Membership[];
   let membership = rows?.find(row => row.business_id === selectedBusiness()?.business_id);
   const isShop = window.location.pathname.includes('/shop');
   if (!membership && !isShop && rows?.length) {
@@ -92,11 +94,14 @@ async function fetchProfile(userId: string): Promise<Profile | null> {
   if (isShop && !membership) {
     const joined = await supabase.rpc('ensure_business_customer');
     if (joined.error) throw joined.error;
+    const refreshed = await supabase.rpc('list_business_memberships');
+    if (refreshed.error) throw refreshed.error;
+    rows = refreshed.data ?? [];
   }
   const { data, error } = await supabase.from('profiles')
     .select('business_id, user_id, full_name, role, home_location_id, customer_id').eq('user_id', userId).maybeSingle();
   if (error) throw error;
-  return data as Profile | null;
+  return data ? { ...data, memberships: rows } as Profile : null;
 }
 async function fetchProfileWithRetry(userId: string): Promise<Profile | null> {
   if (businessReloadPending) return null;
@@ -149,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileError(null);
     if (!userId) { setCheckedUserId(null); return; }
     let inFlight = false;
+    let accessChanged = false;
     const refresh = async () => {
       if (inFlight) return;
       inFlight = true;
@@ -163,6 +169,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } finally {
         inFlight = false;
         if (active) setCheckedUserId(userId);
+        if (active && accessChanged) {
+          accessChanged = false;
+          void refresh();
+        }
       }
     };
     void refresh();
@@ -171,7 +181,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('focus', onFocus);
     // Treat realtime payloads only as invalidation signals; read access through RLS again.
     const channel = supabase.channel(`account:${userId}:access`, { config: { private: true } })
-      .on('broadcast', { event: 'access-change' }, onFocus)
+      .on('broadcast', { event: 'access-change' }, () => {
+        if (inFlight) accessChanged = true;
+        else void refresh();
+      })
       .subscribe();
     return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', onFocus); void supabase.removeChannel(channel); };
   }, [userId, applyProfile]);

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { addDays, businessDate, dateRange, formatDate, startOfWeek } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
-import { RpcError, reports, views } from '@/lib/rpc';
+import { RpcError, reports } from '@/lib/rpc';
 import { lastMonthEnd, monthStart } from '@/features/reports/ReportFilters';
 import type { OnlineUser } from '@/hooks/usePresence';
 import type { AppEvent, SalesSummaryRow } from '@/types/domain';
@@ -84,10 +84,12 @@ export function useInventoryValue() {
   return useQuery({
     queryKey: queryKeys.inventory.scope('dash-value'),
     queryFn: async () => {
-      const check = await views.inventoryGlCheck();
-      // gl_balance_on is added by migration 20261109040001; without it the card simply has no change figure.
-      const { data, error } = await supabase.rpc('gl_balance_on', { p_account: '1200', p_date: addDays(businessDate(), -7) });
-      return { value: check.gl_1200_balance, weekAgo: error || data === null ? null : Number(data) };
+      const [current, prior] = await Promise.all([
+        supabase.rpc('gl_balance_on', { p_account: '1200', p_date: 'infinity' }),
+        supabase.rpc('gl_balance_on', { p_account: '1200', p_date: addDays(businessDate(), -7) }),
+      ]);
+      if (current.error) fail('gl_balance_on', current.error);
+      return { value: Number(current.data), weekAgo: prior.error || prior.data === null ? null : Number(prior.data) };
     },
   });
 }

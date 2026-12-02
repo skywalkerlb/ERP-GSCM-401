@@ -168,7 +168,7 @@ try {
           if (scenario === 'shortage-shop') await captureState('shortage');
           await page.getByLabel('Include the forecast', { exact: true }).check();
           assert.ok(await create.isDisabled());
-          assert.match(await page.locator('#mrp-create-po-help').innerText(), /Turn off Include the forecast/);
+          await page.locator('#mrp-create-po-help').filter({ hasText: /Turn off Include the forecast/ }).waitFor();
           assert.ok(await planned.getByRole('button', { name: 'Create PO', exact: true }).isDisabled());
           await page.getByLabel('Include the forecast', { exact: true }).uncheck();
           await page.waitForFunction(() => !document.querySelector('button[aria-describedby="mrp-create-po-help"]').disabled);
@@ -225,6 +225,10 @@ async function verifySalesOrderLifecycle(browser, theme) {
       else if (name === 'item_costs') result = [{ item_id: 6, avg_cost: 1 }];
       else if (name === 'item_suppliers') result = [{ item_id: 6, supplier_id: 1, unit_cost: 1, pack_size: 4, is_preferred: true }];
       else if (name === 'bom_lines') result = [{ id: 1, parent_item_id: 1, component_item_id: 6, qty_per: 2 }];
+      else if (name === 'get_checkout_stock') result = [{
+        item_id: 1, stock_item_id: 1, condition: 'fresh', qty_per: 1, on_hand: finishedStock,
+        unreserved: finishedStock - open.reduce((sum, order) => sum + order.so_lines[0].qty, 0),
+      }];
       else if (name === 'v_item_availability') result = [{ item_id: 1, location_id: 2, on_hand: finishedStock, on_hand_fresh: finishedStock, on_hand_day_old: 0, available: finishedStock - open.reduce((sum, order) => sum + order.so_lines[0].qty, 0), backordered: 0 }];
       else if (name === 'sales_orders') {
         const id = url.searchParams.get('id');
@@ -266,6 +270,9 @@ async function verifySalesOrderLifecycle(browser, theme) {
           order.fulfilled_at = new Date().toISOString();
           order.sale_id = 10;
           finishedStock -= 6;
+          // The server committed, but the response was lost. The client must re-read status
+          // before accepting another payment and refresh demand even without Realtime.
+          if (theme === 'dark') return route.abort('connectionreset');
           result = { sale_id: 10, receipt_no: 'RCPT-00010', total: 12.87 };
         } else result = null;
       }

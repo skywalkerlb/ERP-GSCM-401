@@ -1,3 +1,4 @@
+import { useEventRefresh } from '@/hooks/useRealtimeInvalidation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { queryKeys } from '@/lib/queryKeys';
@@ -19,7 +20,9 @@ export function useGlAccounts() {
 
 export function usePnl(range: DateRange, locationId: string, suffix: 'current' | 'previous') {
   const location = locationId ? Number(locationId) : null;
+  const refresh = useEventRefresh();
   return useQuery({
+    ...refresh,
     queryKey: queryKeys.finance.scope('pnl', { ...range, location, suffix }),
     queryFn: () => reports.pnl({ ...range, location }),
   });
@@ -30,7 +33,8 @@ export function useValuationRows() {
 }
 
 export function useGlCheck() {
-  return useQuery({ queryKey: queryKeys.finance.scope('gl-check'), queryFn: () => views.inventoryGlCheck() });
+  const refresh = useEventRefresh();
+  return useQuery({ ...refresh, queryKey: queryKeys.finance.scope('gl-check'), queryFn: () => views.inventoryGlCheck() });
 }
 
 export function useTurnover(range: DateRange) {
@@ -42,7 +46,8 @@ export function useApBills() {
 }
 
 export function useTrialBalance() {
-  return useQuery({ queryKey: queryKeys.finance.scope('trial-balance'), queryFn: () => views.trialBalance() });
+  const refresh = useEventRefresh();
+  return useQuery({ ...refresh, queryKey: queryKeys.finance.scope('trial-balance'), queryFn: () => views.trialBalance() });
 }
 
 export interface JournalLineRow {

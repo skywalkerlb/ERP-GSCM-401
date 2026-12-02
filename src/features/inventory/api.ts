@@ -1,7 +1,8 @@
+import { useEventRefresh } from '@/hooks/useRealtimeInvalidation';
 import { useQuery } from '@tanstack/react-query';
 import { fetchRows, toNumber } from '@/features/items/api';
 import { queryKeys } from '@/lib/queryKeys';
-import { views } from '@/lib/rpc';
+import { RpcError, views } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type {
   AdjustmentLine, InventoryAdjustment, InventoryTransaction, ItemAvailability, InventoryValuationRow, Transfer, TransferLine, TxnType,
@@ -33,7 +34,8 @@ export function useValuation() {
 }
 
 export function useGlCheck() {
-  return useQuery({ queryKey: queryKeys.inventory.scope('gl-check'), queryFn: () => views.inventoryGlCheck() });
+  const refresh = useEventRefresh();
+  return useQuery({ ...refresh, queryKey: queryKeys.inventory.scope('gl-check'), queryFn: () => views.inventoryGlCheck() });
 }
 
 export function useItemAvailability(itemId: number) {
@@ -112,7 +114,7 @@ export async function fetchLedgerPage(itemId: number, page: number, filter: Ledg
   if (filter.locationId) q = q.eq('location_id', filter.locationId);
   if (filter.txnType) q = q.eq('txn_type', filter.txnType);
   const { data, error, count } = await q.order('id', { ascending: false }).range(page * LEDGER_PAGE, page * LEDGER_PAGE + LEDGER_PAGE - 1);
-  if (error) throw new Error(error.message);
+  if (error) throw new RpcError('inventory_transactions', error.message, { code: error.code });
   return { rows: await attachRefs((data ?? []) as unknown as InventoryTransaction[]), total: count ?? 0 };
 }
 

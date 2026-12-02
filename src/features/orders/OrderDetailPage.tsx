@@ -43,7 +43,7 @@ export default function OrderDetailPage() {
 
   const orderQ = useQuery({ queryKey: queryKeys.orders.detail(orderId), enabled: Number.isFinite(orderId), queryFn: () => fetchOrder(orderId) });
   const order = orderQ.data;
-  const availQ = useAvailability(order?.location_id ?? null);
+  const availQ = useAvailability(order?.status === 'placed' ? order.location_id : null);
   const stockQ = useCheckoutStock(order?.status === 'placed' ? order.location_id : null);
 
   const [payOpen, setPayOpen] = useState(false);
@@ -53,7 +53,15 @@ export default function OrderDetailPage() {
 
   const fulfill = useMutation({
     mutationFn: (payment: Payment) => rpc.fulfillSalesOrder({ so_id: orderId, payment }),
-    onError: () => { void qc.invalidateQueries({ queryKey: queryKeys.inventory.all }); },
+    onError: async () => {
+      const latest = await orderQ.refetch();
+      if (latest.isSuccess && latest.data?.status !== 'placed') {
+        setPayOpen(false);
+        invalidateSelling(qc);
+      } else {
+        await qc.invalidateQueries({ queryKey: queryKeys.inventory.all });
+      }
+    },
     onSuccess: (res) => {
       invalidateSelling(qc);
       setPayOpen(false);
@@ -192,7 +200,7 @@ export default function OrderDetailPage() {
                 <Button
                   variant="primary"
                   icon="check"
-                  disabled={!readyToFulfill}
+                  disabled={!readyToFulfill || fulfill.isPending}
                   onClick={() => {
                     fulfill.reset();
                     setPayOpen(true);
@@ -322,7 +330,7 @@ export default function OrderDetailPage() {
               ) : (
                 fulfillError
               )}
-              <div className="text-body-sm">Move stock in from another location or wait for the bake, then try again.</div>
+              <div className="text-body-sm">Review the refreshed order and stock before trying again.</div>
             </Alert>
           ) : !readyToFulfill && <Alert tone="warning" title="Stock availability changed">Go back to review the order before taking payment.</Alert>
         }

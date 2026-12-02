@@ -7,7 +7,7 @@ import { SidebarNav } from '@/components/SidebarNav';
 import { useAuth } from '@/hooks/useAuth';
 import { LocationProvider, useSelectedLocation } from '@/hooks/useLocations';
 import { usePresence } from '@/hooks/usePresence';
-import { useRealtimeInvalidation } from '@/hooks/useRealtimeInvalidation';
+import { RealtimeStatusContext, useRealtimeInvalidation } from '@/hooks/useRealtimeInvalidation';
 import { homeFor, STAFF_ROLES } from '@/hooks/useRole';
 import { cx } from '@/lib/cx';
 import { activeNavPath, navFor } from './nav';
@@ -69,7 +69,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
           {!locationsLoading && locationId === null && <Alert tone="info" title="Add a location to start trading" action={(profile?.role === 'owner' || profile?.role === 'admin') && pathname !== '/settings' ? <Button onClick={() => navigate('/settings')}>Open settings</Button> : undefined}>
             {profile?.role === 'owner' || profile?.role === 'admin' ? 'Create your locations in Settings, then add suppliers, items and opening stock.' : 'Ask an owner or admin to create an active location and assign your shop in People.'}
           </Alert>}
-          {children}
+          <RealtimeStatusContext.Provider value={status}>{children}</RealtimeStatusContext.Provider>
         </main>
       </div>
     </div>
