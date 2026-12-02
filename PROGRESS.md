@@ -4,18 +4,33 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-01.** POS tax exemption, stockout handling, and supplier numbering are included in this release. Both Supabase projects have all 45 migrations, including checkout, supplier numbering and finance accounts. Team 8 shop operations, customer signup, product photos, and material planning refresh are published. Team 8 historical finance scripts remain available for separately authorized data operations.
+**2026-12-02: Finance reporting schema is deployed.** The latest release records both Supabase projects at 45 migrations, including finance accounts. Team 8's estimated costs and overdue-bill catch-up remain unposted; this workspace has no database connection.
 
 ## In-flight Work
-- No pending application or database work for this release. GitHub Pages published e892275 in run 46802863293.
+- Apply the Team 8 estimated costs and overdue-bill catch-up to the persistent business after secure database access is available; preserve other businesses and the public demo.
 
 ## Next Steps
-1. Upload product photos as needed and configure SMTP before staff invitations.
+1. Secure database access to the persistent project, apply the Team 8 finance scripts, and verify P&L, Sales margin and overdue bills.
+2. Retain backups and confirm the finance data/schema rollback sequence before applying hosted postings.
+3. Upload product photos as needed and configure SMTP before staff invitations.
 
 ## Open Questions for the User
 - The original failed signup response and specific Team 8 order for diagnosis remain unavailable.
+- Secure access to the persistent Supabase project is not available in this workspace; Team 8 estimates and AP catch-up are not applied.
 
 ## Recent Changes
+### 2026-12-02: Integrate finance reporting and preserve latest ERP changes (Codex)
+- **What:** Published Team 8 finance source, retained the latest POS/supplier release, and prepared a guarded schema rollback matching the deployed account migration.
+- **Why:** The user authorized publishing the finance work and wants a clear recovery path.
+- **How:** Preserved teammate commit `e892275`, including migration `20261202000010_realistic_cost_accounts`. Pages runs `46801177829` and `46802863293` succeeded. The schema rollback restores the prior report functions and stops if journal postings or expense rows use the added accounts. Team 8 expense and AP transactions are still pending.
+- **Files:** Finance scripts, schema rollback, README, PROGRESS, architecture, Supabase contract and progress archive.
+- **Preferences learned:** Cost estimates and supplier settlement apply to Team 8 simulation only.
+- **Correction sweep:** Kept direct production labor and packaging aligned across the Sales summary and P&L; kept other businesses and demo data outside the historical postings.
+- **Rework:** Fetched current main and reconciled the migration rename while retaining teammate POS, supplier, hook and verification updates.
+- **Validation:** Pages workflow successes confirmed. No local tests run and no financial data posted by this turn. Latest repository status records 45 migrations on both Supabase projects, including finance accounts.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Apply the Team 8 estimate and overdue-bill scripts after secure access to the persistent Supabase project is available.
+
 ### 2026-12-01: Complete the release design review (Codex)
 - **What:** Rechecked the published release against the Glazed checklist and restored the approved product-photo labels to README §8.1.
 - **Why:** The release merge had omitted the existing product-photo exception entry.
@@ -64,17 +79,6 @@
 - **Design review:** Design lint and visual checks passed for the New supplier and Edit supplier dialogs in both themes. Both use shared Glazed controls and tokens, one primary save action, sentence-case copy, labeled fields, visible focus, an accessible dialog title and close button, and the shared danger color for validation. Deviations and approved exceptions: none for this change.
 - **Follow-ups:** Apply the migration before frontend publication.
 
-### 2026-11-30: Correct false missing-progress hook reminders (Codex)
-- **What:** Replaced command-name edit flags with before/after project-content checks and actual PROGRESS content tracking.
-- **Why:** The user repeatedly saw a missing-log block after the required documentation had already been updated.
-- **How:** Snapshot tracked/nonignored files with a versioned format, detect script/wrapped-tool log updates, recheck the log at Stop, and keep real unlogged edits pending across reads or commits. Preserve shared provider behavior, pull/fetch exemptions and the UI checklist.
-- **Files:** scripts/ai-guard/guard.sh, scripts/verify/ai_guard.test.mjs, README.md, PROGRESS.md and progress archive.
-- **Preferences learned:** Recognize completed documentation updates automatically; record rule in README §8.4.
-- **Correction sweep:** All four AI integrations use the same corrected guard; searched every hook configuration and reminder implementation.
-- **Rework:** npm/redirection heuristics caused false reminders; now used only for the pre-edit gate. Changing fingerprint ordering during the fix left a one-time stale UI flag; versioned snapshots prevent comparisons across format upgrades.
-- **Validation:** All 18 isolated hook regression tests pass, covering missing-log enforcement, indirect/wrapped updates, later validation and ignored output, read/touch false acknowledgments, omitted post events, staging/commits, pull exemptions/compound commands, owned README updates, UI checklist, snapshot format upgrades and all four providers. Design lint, shell syntax and whitespace checks pass.
-- **Design review:** No application UI files changed and no design exceptions were added. Design lint passes; the UI-review reminder remains active for genuine UI edits.
-- **Follow-ups:** Fix active locally; include in next requested Git synchronization. No database/frontend release required.
 
 ### 2026-12-01: Adapt estimated costs and payables to current GitHub main (Codex)
 - **What:** Rebased the local cost-account migration and Team 8 historical finance scripts on teammate changes through `2abdec2`, giving the migration the next unused version after product photos. Added term-based ACH settlements for simulated supplier bills, a catch-up for currently overdue invoices and a data rollback script.
@@ -138,3 +142,4 @@
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
+- `docs/progress-archive/2026-12.md`
