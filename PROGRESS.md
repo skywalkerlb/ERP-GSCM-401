@@ -6,20 +6,22 @@
 ## Current Status
 **2026-12-02.** Dashboard and purchasing read models and ledger indexes are deployed through migration 20261202000017 on persistent and demo Supabase. Team 8's authenticated waste and finance reads passed the three-second budget. The frontend release includes the prior camera fix and adds independent dashboard recovery and paged purchasing.
 
-**2026-12-02.** The requested ten-supplier catalog is live for Glazed Team 8 on the persistent backend, with all 22 purchased items linked and preferred consistently in purchasing, inventory and planning. Simulated suppliers 16/17 are inactive to retain PO/AP history; unused Flour Supplier 20 is deleted. PO-01104 now belongs to Webb Family Farm ($2,926.50); Spiced Incorp. has PO-01105 ($616). Combined quantities/value are preserved. Eggs is assigned to Smith's Shop following the user's clarification. Existing quotes, other item settings, stock, ledger and historical documents are preserved.
+**2026-12-02.** Six-month supplier history is live and independently verified for all ten active Team 8 vendors. The approved June-November simulation reallocates 942 original imported purchases into 5,181 supplier-specific POs/receipts/bills, with all 60 supplier-month combinations populated. Quotes versus actual leads, on-time delivery, short-fill cancellations, terms, payment timing and fictional contacts are saved in native database records. Source totals remain $168,888.18 billed, $140,055.82 paid and $28,832.36 outstanding. Global stock, movement quantities/values/dates, current GL/AP/cash, receipt/P&L date totals and manual orders match the pre-apply snapshot. Staff scorecards show scores 75.1–96.9, on-time rates 60.85–96.07% and fill rates 86.41–99.49% using the existing rolling 180-day cohort.
 
 ## In-flight Work
-- Frontend publication and same-device before/after dashboard measurements are in progress.
-- The prior ingredient planning proposal remains unapplied and must be rebased to the new supplier catalog before use.
+- Supplier-history source is on GitHub. The dashboard rollout is in browser verification and load timing.
+- Earlier demand-based reorder-point work remains unapplied and must be rebased to the new supplier quotes/history. Quotes now use explicitly authorized fictional 1–5-day profiles.
 
 ## Next Steps
-- Check live dashboard readiness and compare similarly busy traffic after rollout with 140 REST statement timeouts, 122 REST 5xx, 532 membership reads and 39 full reconciliations across 3,299 REST requests (Dec 2, 07:28–08:28 Mountain).
-1. Check the printed Team 8 sheet with a physical phone camera.
-2. Resolve the separate lead-time choice and rebase ingredient demand planning to the ten-supplier catalog before applying it.
-3. Retain private supplier, inventory and finance backups. Product photos and SMTP remain follow-ups.
+1. Verify published dashboard readiness and compare incident rates under similar traffic.
+2. Preserve full originals, seven committing outputs/maps, source fingerprints, global comparisons and cash proof under ignored .env.supplier-history-backups/20261202/.
+3. Review/rebase the older ingredient-demand proposal before any future application; stored reorder points were not changed here.
+4. Existing physical camera check, product photos and SMTP remain separate follow-ups.
+
+Continue the upstream timeout-rollout traffic comparison against its incident baseline; index migration 00015 is already verified in both hosted environments.
 
 ## Open Questions for the User
-- Dashboard performance work has no outstanding product decisions. For ingredient planning, use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
+- Dashboard performance and supplier history have no blocking product questions. All inserted contact/performance values are explicitly simulated, not actual vendor commitments.
 
 ## Recent Changes
 ### 2026-12-02: Fix dashboard startup and narrow ERP reads (Codex)
@@ -34,6 +36,31 @@
 - **Design review:** Used Glazed inputs, pagination, warning alerts, secondary Retry buttons and existing focus styles. Purchasing retains one primary action. Checked labeled search, chart loading status and keyboard-accessible controls. No deviations or new ds-exceptions.
 - **Rollout:** Verified recorded SQL and caller permissions on both Supabase projects. Verified the three indexes are ready and valid on both.
 - **Follow-ups:** Verify published dashboard timings and compare incident rates under similar real traffic.
+
+
+### 2026-12-02: Publish six-month supplier history source (Codex)
+- **What:** Publish the already-applied Team 8 supplier-history script and supporting documentation to GitHub main.
+- **Why:** User requested pushing the updates to GitHub.
+- **How:** Integrate latest main 53c1dc8 and retain its timeout/fulfillment changes. Commit the supplier-history SQL and docs; preserve local tooling, private backups and the unapplied ingredient-planning SQL outside the commit.
+- **Files:** scripts/admin/team8-supplier-history.sql, README, PROGRESS and December archive.
+- **Preferences learned:** None.
+- **Correction sweep:** Reconciled current supplier-history facts with the latest rollout status; retained both sets of changelog records.
+- **Rework:** Resolved overlapping progress snapshots and archive appends after the fast-forward pull; autostash 100e639 remains a backup.
+- **Validation:** Prior hosted rehearsals, independent review, authenticated supplier reads and full stock/GL/AP/cash/manual-order proofs passed. Verify commit paths and whitespace. This publication changes no application code or schema and reapplies no data.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Verify the GitHub push; supplier history is already live.
+
+### 2026-12-02: Build six-month supplier performance simulation (Codex)
+- **What:** Applied 5,181 supplier-specific POs/receipts/bills covering June-November for all ten vendors, with varied quoted/actual lead times, on-time delivery, fill, billing/payment timing and fictional contacts.
+- **Why:** User wants all supplier rating and billing sections populated over six months.
+- **How:** Seven guarded transactions split the existing 942 imported purchases by the frozen 22-item vendor map, retaining source provenance and reallocating receipt/payment journals without adding received stock or changing current financial balances. Ordered shortfalls are cancelled and closed. Contacts and performance assumptions are explicitly labeled simulated.
+- **Files:** scripts/admin/team8-supplier-history.sql, README, PROGRESS and December archive; ignored full originals, committing ID maps and final proofs.
+- **Preferences learned:** Believable synthetic history and contact info are authorized for Team 8, recorded in README §8.5. Vendor/item quote profiles now replace same-day planning quotes; stored reorder points remain separate.
+- **Correction sweep:** Verified native scorecard, PO/receipt/bill/payment queries, all 22 item assignments, retained manual/draft documents and inventory/journal source links. Current docs describe the reallocated simulation instead of unrated new suppliers.
+- **Rework:** Qualified SKU/row aliases and moved retained-PO total calculation after all lines moved. Review added external journal-consumer, inventory destination and header/line guards plus committing ID-map exports. November exceeded the statement limit; failed attempts rolled back, then indexed first/second-half batches (72/84 sources) rehearsed and committed successfully.
+- **Validation:** Exact monthly/partition rollback tests and independent SQL review passed. Fresh authenticated reads verify ten rated suppliers, 60 supplier-months, all contacts, populated lead/fill/on-time/payment metrics, open/overdue/not-yet-due bills, matching quotes and zero invalid document/inventory/payment/header links. All 5,181 committing mappings cover exactly 942 originals. Source billed/paid/open totals reconcile to $168,888.18/$140,055.82/$28,832.36. Global full stock/movement/cost/GL/AP/manual-order fingerprints and non-payment postings by date match. Actual ending cash remains $326,766.25; payment re-timing introduces no negative days and leaves the pre-existing June 1–2 opening deficit unchanged. Constraints checked before commits; 21 refresh events saved. No UI/build tests required for this data-only change.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Live task complete. Preserve private backups/maps; review legacy import/finance rollback/planning scripts against the new mapping before reuse. Source/docs have not been pushed for this task.
 
 ### 2026-12-02: Reduce database timeouts (Codex)
 - **What:** Reduced recurring reads for memberships, finance and ledger history. Added a tenant/item history index and an order status recheck after failed fulfillment.
@@ -119,30 +146,6 @@
 - **Validation:** Found all 18 ingredients have positive 90-day demand; both imported suppliers have exclusively same-day receipts, while Flour Supplier retains its existing 3-day quote and has no receipts. Script defaults to rollback and checks other-tenant/history fingerprints; Rollback rehearsal passed all 18 demand calculations and history/other-business fingerprints. Aligned daily rounding with v_item_daily_usage and preserved exact supplier notes because finance/import scripts use them as identity markers. Item/supplier events identify estimated leads. Independent review found no isolation or formula issues; beverage lead estimates are included because user requested every supplier. Final rollback rehearsal passed; all 18 calculated positive ROPs. Fresh read verified every item/supplier/link planning value returned to its original state. Whitespace review passed. Exact proposal is /tmp/glazed-ingredient-planning-preview.csv; private original values are retained under ignored .env.planning-backups/.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** User lead-time choice is pending; no permanent planning changes yet. Unrelated finance postings and demo are untouched.
-
-### 2026-12-02: Set Team 8 inventory after the morning rush (Codex)
-- **What:** Posted three simulated cycle counts covering 42 fresh stock balances across Provo, Orem and Salt Lake.
-- **Why:** The user approved a one-time inventory snapshot with shop-specific sellouts and ingredients to reorder.
-- **How:** Posted ADJ-01122 (Provo), ADJ-01123 (Orem) and ADJ-01124 (Salt Lake) in one transaction using the inventory adjustment workflow.
-- **Files:** README, PROGRESS, December progress archive and private inventory proofs.
-- **Preferences learned:** Use the after-rush scenario for this Team 8 snapshot only.
-- **Correction sweep:** Verified all three shops, customer catalog availability, existing reservations, and company-wide replenishment.
-- **Rework:** Corrected the adjustment argument encoding after the first transaction rolled back. Reconciled the progress log with the published PO Summary release.
-- **Validation:** Staff-facing queries confirmed the three sellouts and orderable suggestions before and after commit and again before the GitHub push. Provo's reservation for 10 Normal Milk remained covered. Inventory and GL both reconciled to $7,452.28. Compared sales, sales orders, purchase orders, production records, settings and other businesses' stock before and after the transaction.
-- **Design review:** No UI files changed.
-- **Follow-ups:** The existing reorder calculation suggests 831 lb of apples, 560 lb of blueberries and 154 lb of sprinkles. The run created no purchase orders.
-
-### 2026-12-02: Publish editable purchase-order Summary (Codex)
-- **What:** Added editable PO-specific payment terms, days until due, lead time and Expected If Sent Today; saved terms appear in details/print and control bill due dates.
-- **Why:** User requested the editor and asked to push it to GitHub.
-- **How:** Shared Glazed fields/reset/validation; opt-in manager RPC and nullable snapshots preserve existing orders and supplier master data. New manual drafts keep per-item lead quotes unless overridden. Sending uses saved leads; receiving uses saved payment days.
-- **Files:** Purchasing create/detail/print, RPC/types, PO migration 20261202000014, browser/SQL checks, README, CONTRACT, PROGRESS and archive.
-- **Preferences learned:** Per-order Summary edits, recorded in README §8.5; existing Title Case preference documented in §8.1/§8.2.
-- **Correction sweep:** Creation, saved details, print, send and receipt billing use consistent per-order values.
-- **Rework:** Prepared from latest finance main; moved PO migration from occupied 00013 to 00014. Preserved finance postings and excluded pending ingredient planning and local tooling.
-- **Validation:** Implementation build/typecheck/design lint, all 132 JS tests, full both-theme/mobile browser suite and demo migration/receipt-bill rollback tests passed. Exact release build/typecheck/design lint and 132 JS tests passed. PO migration deployed demo then real; post-deployment receipt/bill/role/tenant rollback suites pass on both. Exact-release Pages-prefix browser run passed in both themes, including saved PO details/print and all existing role/workflow checks.
-- **Design review:** Glazed components/tokens, one primary action, labels/focus and 390/1440px Summary screenshots reviewed. Requested Title Case is the documented exception.
-- **Follow-ups:** Push main and verify Pages/live assets. Private pre-deployment PO function backups are in the original checkout’s ignored .env.po-terms-release/. Ingredient lead-time choice remains pending separately.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
