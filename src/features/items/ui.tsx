@@ -138,7 +138,7 @@ export function ItemPicker({ items, onPick, label = 'Scan or search for an item'
     [byCode, onPick, unknown],
   );
 
-  useBarcodeScanner({ onScan: handleCode, enabled: !disabled });
+  useBarcodeScanner({ onScan: handleCode, enabled: !disabled && !camera });
 
   const q = text.trim().toLowerCase();
   const matches = useMemo(() => {

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { supplierScorecardWindow } from "../../src/features/suppliers/scorecard.ts";
+import { verifyCameraWorkflow } from "./camera_browser.mjs";
 
 // UI integration tests with a local mocked Supabase API. SQL suites separately
 // verify real database authorization, netting and component consumption.
@@ -65,6 +66,7 @@ try {
     app_metadata: {},
     user_metadata: {},
   };
+  await verifyCameraWorkflow(browser, appOrigin, user);
   const base = {
     item_type: "finished",
     is_active: true,

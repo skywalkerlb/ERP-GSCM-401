@@ -4,14 +4,16 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-02.** The shared camera fix passed the Team 8 photo replay and both-theme browser checks. It is ready for the GitHub Pages release.
+
 **2026-12-02.** The requested ten-supplier catalog is live for Glazed Team 8 on the persistent backend, with all 22 purchased items linked and preferred consistently in purchasing, inventory and planning. Simulated suppliers 16/17 are inactive to retain PO/AP history; unused Flour Supplier 20 is deleted. PO-01104 now belongs to Webb Family Farm ($2,926.50); Spiced Incorp. has PO-01105 ($616). Combined quantities/value are preserved. Eggs is assigned to Smith's Shop following the user's clarification. Existing quotes, other item settings, stock, ledger and historical documents are preserved.
 
 ## In-flight Work
-- Publishing the verified supplier replacement and Eggs assignment scripts/documentation to GitHub. Live database work is complete. No frontend release is required for these live database changes.
+- Supplier replacement and Eggs assignment are live and recorded on GitHub. The camera update publishes through the GitHub Pages workflow.
 - The prior ingredient planning proposal remains unapplied and must be rebased to the new supplier catalog before use.
 
 ## Next Steps
-1. Verify the GitHub push and automatic Pages workflow.
+1. Verify the published camera asset and check the printed Team 8 sheet with a physical phone camera.
 2. Resolve the separate lead-time choice and rebase ingredient demand planning to the ten-supplier catalog before applying it.
 3. Retain private supplier, inventory and finance backups. Product photos and SMTP remain follow-ups.
 
@@ -19,6 +21,18 @@
 - Use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
 
 ## Recent Changes
+### 2026-12-02: Target in-app camera barcode scans (Codex)
+- **What:** Decode Code 128 inside the visible guide, confirm across scan lines and frames, and suppress repeat reads of a held label in receiving.
+- **Why:** Team 8 reported that aiming the camera at one item sometimes opened a neighboring item.
+- **How:** Map the guide to video pixels. Try centered scan windows and contrast levels. Require a single centered code in two successive frames before calling the workflow.
+- **Files:** Shared scanner and decoder, item picker, camera styles, decoder and browser tests, README, PROGRESS and December archive.
+- **Preferences learned:** Center and confirm a barcode before acting on it, as recorded in README §8.5.
+- **Correction sweep:** Scan or Search, POS, stock item pickers and receipt returns use the shared camera. Catalog codes and item IDs were verified with read-only queries.
+- **Rework:** A browser regression exposed that a clipped neighbor can interrupt a centered label. The decoder tries narrower centered windows before it expands to the full guide. Integrated the latest supplier documentation and scripts from GitHub main.
+- **Validation:** Reproduced Milk and Sprinkles wrong-neighbor reads with the old decoder. The new decoder matched all 29 live Team 8 item IDs at original size and 640-pixel guide width. Production build, typecheck, design lint, 136 JavaScript tests and the full Pages-prefix browser suite passed. Camera tests verified correct ledger/cart item, off-guide and ambiguous labels, repeat receiving, receipt lookup and stream cleanup in both themes.
+- **Design review:** Reviewed the guide, Glazed dialog, labeled input and focus behavior at desktop light and mobile dark sizes. No design exceptions.
+- **Follow-ups:** Verify GitHub Pages and check the printed sheet with a physical phone camera.
+
 ### 2026-12-02: Publish supplier catalog updates (Codex)
 - **What:** Package the ten-supplier replacement, Eggs assignment and current ERP documentation for GitHub main.
 - **Why:** User requested pushing these updates to GitHub.
@@ -126,18 +140,6 @@
 - **Validation:** Pages workflow successes confirmed. No local tests run and no financial data posted by this turn. Latest repository status records 45 migrations on both Supabase projects, including finance accounts.
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Apply the Team 8 estimate and overdue-bill scripts after secure access to the persistent Supabase project is available.
-
-### 2026-12-01: Complete the release design review (Codex)
-- **What:** Rechecked the published release against the Glazed checklist and restored the approved product-photo labels to README §8.1.
-- **Why:** The release merge had omitted the existing product-photo exception entry.
-- **How:** Compared the marked source and the wording in the original product-photo commit. Retained the existing UI.
-- **Files:** README, PROGRESS and progress archive.
-- **Preferences learned:** None.
-- **Correction sweep:** Compared all source design exceptions with README §8.1.
-- **Rework:** Restored one omitted existing approval.
-- **Validation:** Full design lint passed on published commit e892275. Integrated browser verification passed in both themes.
-- **Design review:** Checked Glazed tokens and components, one primary action per view, status colors and text, sentence-case copy, visible labels and focus rings, and accessible icon controls. No new deviations. Existing approved wording includes Title Case for POS discount controls, product-photo controls and supplier metrics, the QTY Recieved heading, and Barcode Labels capitalization.
-- **Follow-ups:** Documentation correction only. No Supabase changes required.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

@@ -127,7 +127,7 @@ button, input, select, textarea { font: inherit; }
 /* Camera scanner */
 .gz-camera { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--surface-sunken); border-radius: var(--radius-lg); }
 .gz-camera__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gz-camera__frame { position: absolute; inset: 22% 10%; border: 2px solid var(--primary); border-radius: var(--radius-md); pointer-events: none; }
+.gz-camera__frame { position: absolute; inset: 44% 10%; border: 2px solid var(--primary); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); pointer-events: none; }
 .gz-camera__status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-muted); }
 .gz-camera__error { margin-top: var(--space-4); }
 .gz-camera__manual { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
