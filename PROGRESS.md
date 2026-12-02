@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02 (17:35 UTC).** The Supabase timeout storm is resolved on the database side. From 16:20 to 17:28 UTC the persistent project logged 115 Postgres errors, all statement timeouts (57014). Migration 20261202000020 now reads local fresh stock directly instead of through `v_item_availability`, and it aggregates usage once per call. It is live on both projects with output identical to the old version. No PostgREST timeouts have occurred since 17:28. A frontend polling back-off is pushed to main for GitHub Pages.
+**2026-12-02 (17:35 UTC).** The Supabase timeout storm is resolved on the database side. From 16:20 to 17:28 UTC the persistent project logged 115 Postgres errors, all statement timeouts (57014). Migration 20261202000020 now reads local fresh stock directly instead of through `v_item_availability`, and it aggregates usage once per call. It is live on both projects with output identical to the old version. No PostgREST timeouts have occurred since 17:28. The frontend polling back-off is live on GitHub Pages (run 46934424406).
 
 **2026-12-02.** Production-aware Auto-replenish is installed on persistent and demo Supabase. Both databases returned local purchasing suggestions under authenticated staff access.
 
@@ -13,13 +13,13 @@
 **2026-12-02.** Six-month supplier history is live and independently verified for all ten active Team 8 vendors. The approved June-November simulation reallocates 942 original imported purchases into 5,181 supplier-specific POs/receipts/bills, with all 60 supplier-month combinations populated. Quotes versus actual leads, on-time delivery, short-fill cancellations, terms, payment timing and fictional contacts are saved in native database records. Source totals remain $168,888.18 billed, $140,055.82 paid and $28,832.36 outstanding. Global stock, movement quantities/values/dates, current GL/AP/cash, receipt/P&L date totals and manual orders match the pre-apply snapshot. Staff scorecards show scores 75.1–96.9, on-time rates 60.85–96.07% and fill rates 86.41–99.49% using the existing rolling 180-day cohort.
 
 ## In-flight Work
-- Timeout back-off and the single-fetch Replenish load are pushed to main, and the Pages publish is running.
+- None for the timeout fix. Pages run 46934424406 published a5d710f. No PostgREST errors from 17:28 to 17:46 UTC.
 - GitHub Pages publishes the purchasing frontend from main.
 - Dashboard and purchasing rollout verification is complete. Supplier-history source is on GitHub.
 - Earlier demand-based reorder-point work remains unapplied and must be rebased to the new supplier quotes/history. Quotes now use explicitly authorized fictional 1–5-day profiles.
 
 ## Next Steps
-- Recheck persistent Postgres error logs after the Pages publish; expect zero PostgREST 57014.
+- Watch persistent Postgres logs during the next busy POS window.
 - Consider moving the persistent project from Nano to Micro compute (RAM was at 75%); this is a billing decision for the user.
 - Follow-up: the realtime `purchasing`/`mrp` domains refresh on every `sale.` event, which amplifies load during busy POS periods.
 - Monitor purchasing reads during normal production planning.
