@@ -561,6 +561,17 @@ try {
       failWaste = false;
       await page.locator(".ins-grid-6").getByRole("button", {name:"Retry"}).click();
       await page.locator(".ins-grid-6").getByText("0.0%", {exact:true}).waitFor();
+      failWaste = true;
+      // Trigger the same query invalidation used by a waste event while the page is open.
+      await page.evaluate(async root => {
+        const { queryClient } = await import(root + '/src/lib/queryClient.ts');
+        await queryClient.invalidateQueries({queryKey: ['freshness']});
+      }, appOrigin);
+      await page.locator(".ins-grid-6 .gz-alert").getByText(/^Last updated /).waitFor();
+      await page.locator(".ins-grid-6").getByText("0.0%", {exact:true}).waitFor();
+      failWaste = false;
+      await page.locator(".ins-grid-6").getByRole("button", {name:"Retry"}).click();
+      await page.locator(".ins-grid-6 .gz-alert").waitFor({state:"detached"});
       for (const theme of ["light", "dark"]) {
         await page.goto(appOrigin + "/purchasing");
         if (await page.locator("html").getAttribute("data-theme") !== theme)
@@ -1206,6 +1217,10 @@ try {
       else if (name === "list_business_memberships") result = memberships;
       else if (name === "profiles") { profileHeaders.push(id); result = { user_id: user.id, business_id: id, role: id === created.business_id ? "owner" : "cashier", full_name: "Multi-business user", home_location_id: null, customer_id: null }; }
       else if (name === "locations") result = [{ id: 1, code: "MAIN", name: "Main neighborhood shop and central kitchen with a long location name", kind: "shop", is_active: true, address: "200 Main", tax_rate: 0.0725 }];
+      else if (name === "dashboard_sales_today") result = {today:businessDate(), todayNet:0, lastWeekSoFar:0, lastWeekFullDay:0};
+      else if (name === "dashboard_financials") result = {margin:null, previous_margin:null, inventory:0, previous_inventory:0};
+      else if (name === "dashboard_orders") result = {open:0, total:0, catering:0, newThisWeek:0, dueSoon:0};
+      else if (name === "dashboard_waste_week") result = {cost:0, pct:null, previous_pct:null};
       else if (name === "onboarding") { const input = req.postDataJSON(); creationRequests.push(input); memberships.push(created); result = created; }
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) });
     });

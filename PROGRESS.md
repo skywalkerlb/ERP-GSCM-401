@@ -4,38 +4,39 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02.** Dashboard and purchasing read models and ledger indexes are deployed through migration 20261202000017 on persistent and demo Supabase. Team 8's authenticated waste and finance reads passed the three-second budget. The frontend release includes the prior camera fix and adds independent dashboard recovery and paged purchasing.
+**2026-12-02.** The dashboard release is live on GitHub Pages (run 46925845370) and both hosted databases through 20261202000018. Team 8's weekly waste read returned $98.98 and 6.44%. All 20 final published-site desktop/mobile checks loaded all six figures. Median cold readiness was 1.23 seconds on desktop and 1.26 seconds on mobile.
 
 **2026-12-02.** Six-month supplier history is live and independently verified for all ten active Team 8 vendors. The approved June-November simulation reallocates 942 original imported purchases into 5,181 supplier-specific POs/receipts/bills, with all 60 supplier-month combinations populated. Quotes versus actual leads, on-time delivery, short-fill cancellations, terms, payment timing and fictional contacts are saved in native database records. Source totals remain $168,888.18 billed, $140,055.82 paid and $28,832.36 outstanding. Global stock, movement quantities/values/dates, current GL/AP/cash, receipt/P&L date totals and manual orders match the pre-apply snapshot. Staff scorecards show scores 75.1–96.9, on-time rates 60.85–96.07% and fill rates 86.41–99.49% using the existing rolling 180-day cohort.
 
 ## In-flight Work
-- Supplier-history source is on GitHub. The dashboard rollout is in browser verification and load timing.
+- Dashboard and purchasing rollout verification is complete. Supplier-history source is on GitHub.
 - Earlier demand-based reorder-point work remains unapplied and must be rebased to the new supplier quotes/history. Quotes now use explicitly authorized fictional 1–5-day profiles.
 
 ## Next Steps
-1. Verify published dashboard readiness and compare incident rates under similar traffic.
+1. Compare the next incident-volume traffic window with the recorded production baseline.
 2. Preserve full originals, seven committing outputs/maps, source fingerprints, global comparisons and cash proof under ignored .env.supplier-history-backups/20261202/.
 3. Review/rebase the older ingredient-demand proposal before any future application; stored reorder points were not changed here.
 4. Existing physical camera check, product photos and SMTP remain separate follow-ups.
 
-Continue the upstream timeout-rollout traffic comparison against its incident baseline; index migration 00015 is already verified in both hosted environments.
+The incident-hour baseline was 140 REST statement timeouts and 122 REST 5xx in 3,299 requests.
 
 ## Open Questions for the User
-- Dashboard performance and supplier history have no blocking product questions. All inserted contact/performance values are explicitly simulated, not actual vendor commitments.
+- Dashboard performance targets are met in the measured sample. There are no blocking dashboard or supplier-history questions. All inserted contact/performance values are explicitly simulated, not actual vendor commitments.
 
 ## Recent Changes
 ### 2026-12-02: Fix dashboard startup and narrow ERP reads (Codex)
 - **What:** Replaced detailed waste, margin and per-shop trend reads with business-scoped summaries. Deferred chart code and secondary panels. Added per-figure recovery, server paging and search in Purchasing, limited receiving line reads, and simplified inventory and supplier queries.
 - **Why:** The Waste this week card timed out on load. Two of ten cold desktop/mobile baseline loads failed to show all six figures within 18 seconds. Unfiltered PO line reads also increased background work.
 - **How:** Compare both waste periods in one ledger read. Compute inventory history from its current balance and recent movements. Aggregate scorecard receipts and quantities per eligible order. Keep full reports available for drill-down.
-- **Files:** Migrations 00016–00017, dashboard, purchasing, receiving, inventory, suppliers, realtime topics, browser and SQL verification, Supabase contract and README.
+- **Files:** Migrations 00016–00018, dashboard, purchasing, receiving, inventory, suppliers, realtime topics, browser and SQL verification, Supabase contract and README.
 - **Preferences learned:** None.
 - **Correction sweep:** Traced dashboard, supplier, purchasing and receiving callers. Checked the finance and checkout paths separately.
-- **Rework:** Production smoke testing exposed a three-second timeout on the first financial summary. Added tenant-scoped ledger indexes and bounded journal-date joins before frontend publication. Browser testing caught a search-debounce page reset and a malformed inventory fixture.
+- **Rework:** Production smoke testing exposed a three-second timeout on the first financial summary. Added tenant-scoped ledger indexes and bounded journal-date joins before frontend publication. Browser testing caught a search-debounce page reset and a malformed inventory fixture. An initial mobile cold load took 4.75 seconds, with 4.03 seconds in reorder analysis. Aggregated usage by item and day before filling empty days. All 2,610 daily rows and 22 complete reorder recommendations matched the prior definitions.
 - **Validation:** Read-only equivalence checks passed for current and empty periods, financial balances, shop/day sales, purchase orders, inventory differences and supplier scores. Business isolation and stock/checkout suites passed. Ten minutes of five concurrent local workflows completed 592 iterations with zero errors. Production verification returned waste in 138 ms and financials in 115 ms. All 138 JavaScript and 13 TypeScript tests, build and design lint passed.
-- **Design review:** Used Glazed inputs, pagination, warning alerts, secondary Retry buttons and existing focus styles. Purchasing retains one primary action. Checked labeled search, chart loading status and keyboard-accessible controls. No deviations or new ds-exceptions.
-- **Rollout:** Verified recorded SQL and caller permissions on both Supabase projects. Verified the three indexes are ready and valid on both.
-- **Follow-ups:** Verify published dashboard timings and compare incident rates under similar real traffic.
+- **Design review:** Used Glazed inputs, pagination, warning alerts, secondary Retry buttons and existing focus styles. Purchasing retains one primary action. Checked labeled search, chart loading status and keyboard-accessible controls. Live desktop light and mobile dark checks opened the 30-day chart table and paged and searched purchase orders. Browser regression covered preserving a cached figure after a timeout, manual retry, and a new business with empty figures. No deviations or new ds-exceptions.
+- **Rollout:** Verified recorded SQL and caller permissions on both Supabase projects. Verified the three indexes are ready and valid on both. The published demo had five cold/warm pairs per viewport. Median six-figure load times before → after were desktop 2.27 → 1.23 seconds cold and 1.31 → 0.71 warm, mobile 3.13 → 1.26 cold and 2.75 → 0.92 warm. The slowest final cold and warm loads were 1.78 and 1.53 seconds. Cold median REST requests to readiness fell from 21 to 9. Production Team 8 returned 6.44% weekly waste versus 14.20% for the comparison period, and the purchase-order total included 5,187 orders.
+- **Live logs:** Persistent Supabase recorded 870 REST requests, zero REST 5xx and zero PostgreSQL statement timeouts from 09:29:25 to 09:34:25 Mountain. The preceding 09:24–09:29 sample had 551 REST requests and zero of either error.
+- **Follow-ups:** Compare incident rates under similarly busy real traffic. Browser timing samples used the signed-in public demo on the same machine and network.
 
 
 ### 2026-12-02: Publish six-month supplier history source (Codex)

@@ -63,6 +63,14 @@ end$$;
 -- A forged header never creates membership or opens data.
 select set_config('request.headers',jsonb_build_object('x-business-id',(select v from tenant_test_ids where k='b'))::text,true);
 do $$begin if exists(select 1 from items) or exists(select 1 from locations) or auth_role() is not null then raise exception 'Forged business context leaked data'; end if; end$$;
+do $$begin
+ if exists(select from v_item_daily_usage) or exists(select from v_purchase_order_list)
+    or (select total_count from v_purchase_order_counts)<>0
+    or (select cost from dashboard_waste_week(current_date))<>0
+    or (select inventory from dashboard_financials(current_date))<>0
+    or dashboard_net_sales(current_date-29,current_date)<>'[]'::jsonb
+    then raise exception 'Dashboard or purchasing read leaked data under a forged business header'; end if;
+end$$;
 -- Multiple membership contexts pick the correct role, not the most privileged role.
 select set_config('request.jwt.claim.sub','b1111111-1111-4111-8111-111111111111',true);
 do $$begin if auth_role()<>'owner' then raise exception 'B owner lost role'; end if; end$$;
