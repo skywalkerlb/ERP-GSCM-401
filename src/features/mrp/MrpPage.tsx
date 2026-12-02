@@ -10,10 +10,10 @@ import {
 } from '@/features/items/api';
 import { ErrorAlert, plural } from '@/features/items/ui';
 import { useLocations } from '@/hooks/useLocations';
-import { formatDate, formatMoney, formatNumber, formatWeekday } from '@/lib/format';
+import { addDays, businessDate, formatDate, formatMoney, formatNumber, formatWeekday } from '@/lib/format';
 import { rpc } from '@/lib/rpc';
 import type { AutoReplenishPo, Item, MrpRow } from '@/types/domain';
-import { driversFor, useMrpWeekly, usePlacedOrders, usePlannedProduction, type DriverRow } from './api';
+import { driversFor, MRP_WEEKS, useMrpWeekly, usePlacedOrders, usePlannedProduction, type DriverRow } from './api';
 import '@/features/items/stock.css';
 
 interface ItemPlan { item_id: number; sku: string; name: string; uom: MrpRow['uom']; supplier_id: number | null; supplier_name: string | null; lead: number; pack: number; weeks: MrpRow[]; planned: number; expedite: boolean }
@@ -40,11 +40,11 @@ export default function MrpPage() {
 
   const itemMap = useMemo(() => indexBy(itemsQ.data, (i) => i.id), [itemsQ.data]);
   const costOf = useMemo(() => costLookup(costsQ.data, suppliedQ.data, itemsQ.data), [costsQ.data, suppliedQ.data, itemsQ.data]);
-  const destination = production.defaultLocation;
+  const destination = production.atShops ? production.defaultLocation : production.productionLocations.find((location) => location.kind === 'kitchen') ?? null;
   const recipeParents = (itemsQ.data ?? []).filter((i) => i.is_active && bomQ.data?.some((b) => b.parent_item_id === i.id));
   const queries = [mrpQ, baseQ, ordersQ, productionQ, bomQ, itemsQ, costsQ, suppliedQ, locationsQ];
-  const error = queries.find((q) => q.error)?.error;
-  const retry = () => { for (const q of queries) void q.refetch(); };
+  const error = queries.find((q) => q.error)?.error ?? production.error;
+  const retry = () => { for (const q of queries) void q.refetch(); void production.refetch(); };
 
   const plans = useMemo<ItemPlan[]>(() => {
     const by = new Map<number, ItemPlan>();
@@ -108,6 +108,25 @@ export default function MrpPage() {
 
   const baseByKey = useMemo(() => new Map((baseQ.data ?? []).map((r) => [`${r.item_id}:${r.week_no}`, r])), [baseQ.data]);
   const loading = queries.some((q) => q.isLoading);
+  const horizonEnd = addDays(businessDate(), MRP_WEEKS * 7 - 1);
+  const hasSalesDemand = (ordersQ.data ?? []).some(({ order, lines }) =>
+    businessDate(new Date(order.requested_for)) <= horizonEnd && lines.some((line) => toNumber(line.qty) > toNumber(line.qty_fulfilled)));
+  const hasKitBuildDemand = (productionQ.data ?? []).some((order) => {
+    const item = itemMap.get(order.item_id);
+    return item?.item_type === 'kit' && item.is_manufactured && order.due_date <= horizonEnd && toNumber(order.qty_planned) > 0;
+  });
+  const hasDemandSources = hasSalesDemand || hasKitBuildDemand;
+  const emptyTitle = error ? 'Plan Unavailable' : !hasDemandSources && !forecast ? 'No Confirmed Demand Yet' : plans.length === 0 ? 'No Purchasable Component Demand' : 'No Material Shortages';
+  const emptyDescription = error ? 'Retry loading the plan before making purchasing decisions.'
+    : !hasDemandSources && !forecast ? 'Create a sales order with a pickup date in the next four weeks. Its recipe requirements will generate planned purchases when stock and incoming purchase orders are not enough.'
+    : plans.length === 0 ? 'Review the order dates, recipes and purchased components. Manufactured kits need a planned production order before their components enter this plan.'
+    : 'There is demand, but stock and sent purchase orders cover it. Review Gross requirements, On hand at start and Scheduled receipts in the component cards below.';
+  const createDisabledReason = error ? 'Purchase order creation is unavailable until the plan and receiving settings load successfully. Use Try again to reload.'
+    : loading || production.loading ? 'Loading material requirements and receiving settings.'
+    : forecast ? 'Turn off Include the forecast to create purchase orders from confirmed demand.'
+    : !destination ? (production.atShops ? 'Add or select an active receiving shop in Settings before creating purchase orders.' : 'Add an active kitchen in Settings before creating purchase orders for central production.')
+    : planned.length === 0 ? (hasDemandSources || forecast ? 'There are no calculated material shortages to turn into purchase orders. Planned orders are generated automatically from unmet requirements.' : 'Add a confirmed sales order first. Planned orders appear automatically when its recipe components are short.')
+    : null;
 
   return (
     <div className="gz-stack">
@@ -116,11 +135,17 @@ export default function MrpPage() {
         breadcrumb={[{ label: 'Buy' }, { label: 'Material planning' }]}
         subtitle="What confirmed orders will need over the next four weeks, what is on order, and when to order the rest."
         actions={
-          <Button variant="primary" icon="sparkles" onClick={() => createAll.mutate(undefined)} disabled={forecast || !!error || loading || createAll.isPending || createOne.isPending || planned.length === 0 || production.loading || !destination}>
-            {createAll.isPending ? 'Creating' : 'Create POs for planned orders'}
-          </Button>
+          <>
+            <Button icon="plus" onClick={() => navigate('/orders/new')}>New Sales Order</Button>
+            <Button variant="primary" icon="sparkles" aria-describedby="mrp-create-po-help" onClick={() => createAll.mutate(undefined)} disabled={createDisabledReason !== null || createAll.isPending || createOne.isPending}>
+              {createAll.isPending ? 'Creating' : 'Create POs for planned orders'}
+            </Button>
+          </>
         }
       />
+      <p id="mrp-create-po-help" className="gz-muted text-body-sm">
+        {createDisabledReason ?? 'Planned orders are calculated purchase suggestions. Create POs converts the suggestions due in the selected window into draft purchase orders.'}
+      </p>
       {production.atShops && <p className="gz-muted">Company-wide requirements; purchase orders receive at {destination?.name ?? 'the selected shop'}. Change the shop in the location menu.</p>}
       {error && <ErrorAlert error={error} onRetry={retry} />}
 
@@ -139,7 +164,7 @@ export default function MrpPage() {
         <StatCard label="Planned spend" value={formatMoney(plannedValue)} icon="money" tint="mint" caption="At average or quoted cost" />
       </div>
 
-      <Card title="How this plan is worked out" subtitle="Single-level MRP, one component at a time, week by week.">
+      <Card title="How this plan is worked out" subtitle="Confirm a sales order, check its recipe, then let MRP calculate component shortages. Planned purchases are generated automatically.">
         <div className="gz-grid-2 text-body-sm">
           <ul style={{ margin: 0, paddingLeft: 'var(--space-4)' }}>
             <li><strong>Gross requirement</strong> = confirmed sales-order quantity × recipe quantity, plus planned stocked-kit production × its recipe{forecast ? ', plus the latest forecast × quantity per' : ''}. Overdue orders count in week 1.</li>
@@ -156,21 +181,27 @@ export default function MrpPage() {
       </Card>
 
       <Card
-        title="Planned orders"
-        subtitle="Every week where stock and open orders fall short."
+        title="Planned Orders"
+        subtitle="Purchase suggestions generated from component shortages over the next four weeks."
         padded={false}
-        actions={
+      >
+        <div style={{ padding: '0 var(--space-5) var(--space-4)' }}>
           <Select
             label="Create orders due within" value={horizon} onChange={(e) => setHorizon(e.target.value)}
             options={[{ value: '3', label: 'Order-by within 3 days' }, { value: '7', label: 'Order-by within 7 days' }, { value: '14', label: 'Order-by within 14 days' }, { value: '28', label: 'Order-by within 28 days' }]}
           />
-        }
-      >
-        <DataTable<MrpRow>
-          aria-label="Planned orders" rows={planned.map((r) => ({ ...r, id: `${r.item_id}-${r.week_no}` })) as unknown as MrpRow[]} rowKey="id" columns={plannedColumns} density="compact" loading={loading}
-          empty={<EmptyState icon="checkCircle" title={error ? 'Plan unavailable' : 'No planned orders'} description={error ? 'Retry loading the plan before making purchasing decisions.' : 'Stock and open orders cover everything confirmed for the next four weeks.'} />}
-        />
+        </div>
+        {!loading && planned.length === 0 ? (
+          <div style={{ padding: '0 var(--space-5) var(--space-5)' }}>
+            <EmptyState icon={error ? 'alert' : plans.length === 0 ? 'layers' : 'checkCircle'} title={emptyTitle} description={emptyDescription} action={!error ? <Button onClick={() => navigate(plans.length === 0 && hasDemandSources ? '/items' : '/orders')}>{plans.length === 0 && hasDemandSources ? 'Review Items and Recipes' : 'Review Sales Orders'}</Button> : undefined} />
+          </div>
+        ) : (
+          <DataTable<MrpRow>
+            aria-label="Planned orders" rows={planned.map((r) => ({ ...r, id: `${r.item_id}-${r.week_no}` })) as unknown as MrpRow[]} rowKey="id" columns={plannedColumns} density="compact" loading={loading}
+          />
+        )}
       </Card>
+      <p className="gz-muted text-body-sm">For a purchase without confirmed sales demand, create a <Link className="gz-link" to="/purchasing/new">Manual Purchase Order</Link>. A draft PO counts as incoming supply after it is sent.</p>
 
       <div>
         <Toolbar end={<span className="gz-muted text-body-sm">{plural(shown.length, 'component')}</span>}>
@@ -181,7 +212,7 @@ export default function MrpPage() {
         {forecast && <Alert tone="info" title="Forecast demand is included">Gross requirements also count the newest forecast run. Turn this off to create purchase orders from confirmed demand.</Alert>}
         <div className="gz-stack gz-stack--sm" style={{ marginTop: 'var(--space-4)' }}>
           {loading && <Card><DataTable aria-label="Loading" columns={[{ key: 'a', header: 'Component' }]} rows={[]} loading /></Card>}
-          {!loading && !error && shown.length === 0 && <EmptyState icon="layers" title="No demand to plan" description="Confirmed sales orders will show the components they need here." />}
+          {!loading && !error && shown.length === 0 && <EmptyState icon="layers" title={plans.length > 0 ? 'No Components Match These Filters' : 'How to Start a Material Plan'} description={plans.length > 0 ? 'Clear the search or turn off Only components that need an order to see the rest of the plan.' : 'Use New Sales Order to confirm future demand. Add the parent recipe in Items and mark purchased ingredients Bought from suppliers. For a stocked manufactured kit, schedule its build in Production.'} action={plans.length === 0 ? <Button onClick={() => navigate('/production')}>Review Production</Button> : undefined} />}
           {shown.map((p) => (
             <Card
               key={p.item_id}

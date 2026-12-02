@@ -9,5 +9,5 @@ export function useProductionLocations() {
   const productionLocations = locations.filter((location) => location.is_active && (!atShops || location.kind === 'shop'));
   const defaultLocation = (atShops ? productionLocations.find((location) => location.id === locationId) : undefined)
     ?? productionLocations.find((location) => location.kind === 'kitchen') ?? productionLocations[0] ?? null;
-  return { atShops, productionLocations, defaultLocation, loading: loading || settings.isLoading, error: settings.error };
+  return { atShops, productionLocations, defaultLocation, loading: loading || settings.isLoading, error: settings.error, refetch: settings.refetch };
 }

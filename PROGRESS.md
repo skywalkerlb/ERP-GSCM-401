@@ -4,6 +4,8 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
+**2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Frontend publication is pending.
+
 **2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
 
 **2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
@@ -16,17 +18,32 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Customer signup patch is awaiting GitHub Pages publication and smoke verification.
+- Material planning guidance and receiving safeguards are verified and awaiting frontend publication.
+- Customer signup published-site smoke verification remains a prior follow-up.
 
 ## Next Steps
-1. Verify customer signup on GitHub Pages after publication.
-2. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
-3. Configure SMTP before staff invitations.
+1. Finish Material planning verification and publish the frontend; verify the live bundle.
+2. Verify customer signup on GitHub Pages after publication.
+3. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
+4. Configure SMTP before staff invitations.
 
 ## Open Questions for the User
+- The user confirmed Glazed Team 8 / real business. Current MRP summary counts have not been provided, so no authenticated live shortage diagnosis is claimed.
 - The Supabase response for the original failed customer signup is unavailable.
 
 ## Recent Changes
+### 2026-12-01: Clarify automatic material plans and blocked purchasing (Codex)
+- **What:** Added demand-specific empty states, visible disabled-action reasons, New Sales Order and Manual Purchase Order links.
+- **Why:** Team 8 showed no planned orders and the user could not find how to create them.
+- **How:** Explain automatic shortage generation using existing demand data; retry failed receiving settings and require a valid destination for its production mode.
+- **Files:** MrpPage, useProductionLocations, focused MRP browser checks, README, PROGRESS and November archive.
+- **Preferences learned:** Material planning must explain source inputs and disabled creation; recorded in README §8.5.
+- **Correction sweep:** Reviewed the bulk and per-row MRP actions, empty/filter/error states and existing purchasing inputs; no artificial sales or stock changes.
+- **Rework:** Installed missing seed-test dependencies. Visual review found the empty table clipped guidance on mobile; moved the message outside the scrolling table and gave the horizon selector its own row. No database migration indicated by the SQL audit.
+- **Validation:** Production build/typecheck, design lint, 114 JS and 13 TS tests, full both-theme browser suite and all 16 focused MRP/theme scenarios under the Pages prefix pass. Focused checks verify demand/covered/error states, source navigation, exact shop/central bulk RPCs, forecast blocking and settings retry. No live business writes.
+- **Design review:** Existing Glazed components/tokens retained. Reviewed desktop and 390px mobile no-demand/shortage screenshots in both themes; header actions and empty-state content fit without clipping. No design exceptions.
+- **Follow-ups:** Publish frontend and verify live assets. Team 8 demand counts remain unconfirmed.
+
 ### 2026-12-01: Validate customer email signup and recover shop access (Codex)
 - **What:** Added email syntax validation, actionable signup errors and a retry for shop access after Auth creates a session.
 - **Why:** Customer email signup showed a generic error. Hosted Supabase reproduced it with malformed email that the form accepted.
@@ -134,18 +151,6 @@
 - **Validation:** Source sweep and design lint; no styling or behavior changes.
 - **Design review:** Shared SidebarNav and theme tokens retained for both themes; no design exceptions.
 - **Follow-ups:** Local change only; preserve unrelated in-flight work.
-
-### 2026-11-30: Pull GitHub updates and preserve local work (Codex)
-- **What:** Fast-forwarded main from 26d21b2 to 31ac53e and reapplied existing local work.
-- **Why:** The user requested a git pull.
-- **How:** Used Git autostash; reconciled progress-log conflicts by retaining both histories and combining current work snapshots.
-- **Files:** PROGRESS.md and docs/progress-archive/2026-11.md; other existing local edits preserved.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** Autostash application conflicted in two documentation files; resolved without changing feature code.
-- **Validation:** Checked Git conflict state, synchronization, whitespace and documentation markers; no application changes authored.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** Continue production verification and deferred discount rollout; retain the safety stash until local work is accepted.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
