@@ -4,20 +4,81 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-02: Team 8 after-rush inventory is live.** Each shop has a different donut sold out, and apples, blueberries and sprinkles qualify for Auto-replenish. Team 8's estimated costs and simulated supplier payments remain live. Editable purchase-order terms are published in Pages run 46818772107, with migration `20261202000014_purchase_order_terms` verified on both backends.
+**2026-12-02.** The requested ten-supplier catalog is live for Glazed Team 8 on the persistent backend, with all 22 purchased items linked and preferred consistently in purchasing, inventory and planning. Simulated suppliers 16/17 are inactive to retain PO/AP history; unused Flour Supplier 20 is deleted. PO-01104 now belongs to Webb Family Farm ($2,926.50); Spiced Incorp. has PO-01105 ($616). Combined quantities/value are preserved. Eggs is assigned to Smith's Shop following the user's clarification. Existing quotes, other item settings, stock, ledger and historical documents are preserved.
 
 ## In-flight Work
-- The inventory and purchase-order releases are verified. Ingredient planning awaits the lead-time choice.
+- Publishing the verified supplier replacement and Eggs assignment scripts/documentation to GitHub. Live database work is complete. No frontend release is required for these live database changes.
+- The prior ingredient planning proposal remains unapplied and must be rebased to the new supplier catalog before use.
 
 ## Next Steps
-1. Retain the private Team 8 inventory and finance proofs under `.env.tenancy-backups/`.
-2. Upload product photos as needed and configure SMTP before staff invitations.
+1. Verify the GitHub push and automatic Pages workflow.
+2. Resolve the separate lead-time choice and rebase ingredient demand planning to the ten-supplier catalog before applying it.
+3. Retain private supplier, inventory and finance backups. Product photos and SMTP remain follow-ups.
 
 ## Open Questions for the User
-- Ingredient planning still awaits the lead-time choice.
-- The original failed signup response and specific Team 8 order for diagnosis remain unavailable.
+- Use estimated 1–5-day item lead times or existing same-day values for the pending ingredient planning proposal?
 
 ## Recent Changes
+### 2026-12-02: Publish supplier catalog updates (Codex)
+- **What:** Package the ten-supplier replacement, Eggs assignment and current ERP documentation for GitHub main.
+- **Why:** User requested pushing these updates to GitHub.
+- **How:** Commit only the two already-applied, rollback-default administrative scripts and documentation. Preserve local tools, private backups and the unapplied ingredient-planning SQL outside the commit.
+- **Files:** scripts/admin/team8-replace-suppliers.sql, scripts/admin/team8-assign-eggs-smith.sql, README, PROGRESS and December archive.
+- **Preferences learned:** None.
+- **Correction sweep:** Current supplier mapping includes Eggs at Smith's Shop; historical logs retain their original chronology.
+- **Rework:** Added the already-applied Eggs follow-up to versioned source with rollback default and replay guards.
+- **Validation:** Prior hosted workflow/tenant/history checks and fresh live supplier/Eggs reads passed. Review commit paths and whitespace before push. No application code changes or database reapplication.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Verify main publication and automatic Pages workflow.
+
+### 2026-12-02: Assign Eggs to Smith's Shop (Codex)
+- **What:** Assign Eggs to Smith's Shop as the preferred purchasing supplier.
+- **Why:** User supplied the missing Eggs assignment.
+- **How:** Guarded Team 8-only transaction restores the prior $0.25 per egg quote, pack 1 and zero-day lead, sets matching preferred IDs/flags and emits item/supplier refresh events.
+- **Files:** README, PROGRESS and December archive; private SQL/apply proof.
+- **Preferences learned:** Smith's Shop supplies Eggs, Oil and Yeast; README §8.5 updated.
+- **Correction sweep:** Updated current catalog documentation, preferred supplier and item-supplier link; historical logs remain unchanged.
+- **Rework:** None.
+- **Validation:** Original quote values checked against private backup. Live commit and fresh SELECT verified Smith's Shop, preferred flag, $0.25 cost, pack 1, zero-day lead, matching planning supplier, ten active suppliers and 22 quote links. Planning verification used the normal database role because the restricted read role cannot call its date helper.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Assignment is live; no frontend deployment required.
+
+### 2026-12-02: Replace Team 8 supplier catalog (Codex)
+- **What:** Created ten requested suppliers and 21 preferred item mappings, historical supplier archival, deletion of the unused Flour Supplier and a two-vendor split of unsent PO-01104.
+- **Why:** User requested the supplied supplier/item list throughout the ERP and removal of other suppliers.
+- **How:** One guarded tenant-scoped transaction, generated supplier codes, copied current prices/packs/leads, preserved import markers and PO/AP history. Eggs remains unassigned pending clarification. Reviewed apply copy committed after workflow and staff-view assertions; the repository source defaults to rollback.
+- **Files:** scripts/admin/team8-replace-suppliers.sql, README, PROGRESS and December archive; private supplier backups.
+- **Preferences learned:** Exact ten-vendor mapping recorded in README §8.5.
+- **Correction sweep:** Checked item preferred IDs, quote links, purchasing, inventory, MRP/replenishment, supplier scorecards, open drafts and historical AP/report references.
+- **Rework:** Existing suppliers have historical references, so archive instead of cascading away documents. Capture effective legacy draft terms/leads before splitting.
+- **Validation:** Guarded rollback rehearsal and independent SQL/reference review passed. Optimized an initial hosted timeout and corrected a NULL-notes fingerprint predicate. The applied transaction verified supplier-document/stock/other-business hashes and ledger/sales count/value totals; all ten new supplier create/send/receive workflows and both split-draft sends passed inside rollback subtransactions. The old sent PO was received concurrently before apply and retained its current received state/AP bill. Staff-role checks passed before commit and in a fresh session: ten active suppliers/scorecards, 21 matching item links/planning mappings, two drafts totaling $3,542.50, two archived suppliers, Eggs unassigned and four refresh events. New suppliers correctly start unrated; historical AP remains in Finance. No UI/build tests needed for this data-only change.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** Live data change complete. Private before/apply/verification proofs are under ignored .env.supplier-backups/. Old lead-planning draft is intentionally blocked by its old-catalog guards; revise it before use. Eggs awaits assignment.
+
+### 2026-12-02: Pull latest GitHub changes (Codex)
+- **What:** Fast-forwarded the local checkout from 257f46a to df13f1c.
+- **Why:** User requested a GitHub pull.
+- **How:** Saved local changes in a retained stash, pulled origin/main and reconciled documentation while preserving the pending ingredient script and local tools. Local PO code already matches upstream.
+- **Files:** README, PROGRESS and December progress archive; incoming files supplied by GitHub.
+- **Preferences learned:** None.
+- **Correction sweep:** N/A.
+- **Rework:** Resolved overlapping docs using current upstream deployment facts and retained local ingredient planning notes. Already-published SQL files match the saved copies.
+- **Validation:** HEAD matches origin/main at df13f1c; application code has no local differences. Conflict-marker and status review completed. No tests run for synchronization.
+- **Design review:** No authored UI changes.
+- **Follow-ups:** Ingredient lead-time choice remains pending. Safety stash retained.
+
+### 2026-12-01: Prepare demand-based ingredient planning (Codex)
+- **What:** Calculated 90-day ingredient demand and drafted guarded Team 8 planning updates for 18 ingredients, two simulated suppliers and their item-specific lead times.
+- **Why:** User requested historical-demand reorder points and supplier/item lead times.
+- **How:** Direct tenant-scoped net sales/returns and BOM explosion, zero-filled calendar days; ROP = average demand × lead + z × daily-demand deviation × sqrt(lead). Draft estimates span 1–5 days; existing fixed safety overrides become demand-calculated values. All source orders/receipts stay intact.
+- **Files:** scripts/admin/team8-demand-planning.sql, README, PROGRESS and archive; private analysis under /tmp.
+- **Preferences learned:** Historical demand for ingredients; per-supplier/item leads (README §8.5).
+- **Correction sweep:** N/A
+- **Rework:** Restricted read role cannot call the planning date helper. Admin views also cross-join tenant settings, so direct explicitly scoped aggregates avoid mixed-tenant demand inflation.
+- **Validation:** Found all 18 ingredients have positive 90-day demand; both imported suppliers have exclusively same-day receipts, while Flour Supplier retains its existing 3-day quote and has no receipts. Script defaults to rollback and checks other-tenant/history fingerprints; Rollback rehearsal passed all 18 demand calculations and history/other-business fingerprints. Aligned daily rounding with v_item_daily_usage and preserved exact supplier notes because finance/import scripts use them as identity markers. Item/supplier events identify estimated leads. Independent review found no isolation or formula issues; beverage lead estimates are included because user requested every supplier. Final rollback rehearsal passed; all 18 calculated positive ROPs. Fresh read verified every item/supplier/link planning value returned to its original state. Whitespace review passed. Exact proposal is /tmp/glazed-ingredient-planning-preview.csv; private original values are retained under ignored .env.planning-backups/.
+- **Design review:** No UI changes or design exceptions.
+- **Follow-ups:** User lead-time choice is pending; no permanent planning changes yet. Unrelated finance postings and demo are untouched.
+
 ### 2026-12-02: Set Team 8 inventory after the morning rush (Codex)
 - **What:** Posted three simulated cycle counts covering 42 fresh stock balances across Provo, Orem and Salt Lake.
 - **Why:** The user approved a one-time inventory snapshot with shop-specific sellouts and ingredients to reorder.
@@ -42,7 +103,6 @@
 - **Design review:** Glazed components/tokens, one primary action, labels/focus and 390/1440px Summary screenshots reviewed. Requested Title Case is the documented exception.
 - **Follow-ups:** Push main and verify Pages/live assets. Private pre-deployment PO function backups are in the original checkout’s ignored .env.po-terms-release/. Ingredient lead-time choice remains pending separately.
 
-
 ### 2026-12-01: Deploy Team 8 estimated costs and simulated supplier payments (Codex)
 - **What:** Deployed the Sales report correction and posted the June through November estimated expenses and overdue simulated bills for Glazed Team 8.
 - **Why:** The user approved adding historical estimated costs and the overdue-bill catch-up.
@@ -54,7 +114,6 @@
 - **Validation:** The isolated restore passed posting, repeat-run and tagged rollback checks. Independent live verification found balanced journals, no overdue simulated bills on the run date, 159 open simulated bills with $31,010.86 outstanding, and $206,584.83 in direct costs included in Sales and P&L.
 - **Design review:** No UI files changed.
 - **Follow-ups:** None for this deployment. The private preflight snapshot and verification proofs are retained.
-
 
 ### 2026-12-02: Integrate finance reporting and preserve latest ERP changes (Codex)
 - **What:** Published Team 8 finance source, retained the latest POS/supplier release, and prepared a guarded schema rollback matching the deployed account migration.
@@ -68,7 +127,6 @@
 - **Design review:** No UI changes or design exceptions.
 - **Follow-ups:** Apply the Team 8 estimate and overdue-bill scripts after secure access to the persistent Supabase project is available.
 
-
 ### 2026-12-01: Complete the release design review (Codex)
 - **What:** Rechecked the published release against the Glazed checklist and restored the approved product-photo labels to README §8.1.
 - **Why:** The release merge had omitted the existing product-photo exception entry.
@@ -80,72 +138,6 @@
 - **Validation:** Full design lint passed on published commit e892275. Integrated browser verification passed in both themes.
 - **Design review:** Checked Glazed tokens and components, one primary action per view, status colors and text, sentence-case copy, visible labels and focus rings, and accessible icon controls. No new deviations. Existing approved wording includes Title Case for POS discount controls, product-photo controls and supplier metrics, the QTY Recieved heading, and Barcode Labels capitalization.
 - **Follow-ups:** Documentation correction only. No Supabase changes required.
-
-
-### 2026-12-01: Integrate pending ERP release (Codex)
-- **What:** Combined POS exemption, checkout stock protection, supplier numbering and the AI hook repair with current GitHub main.
-- **Why:** The user requested publishing all pending work.
-- **How:** Preserved current signup, photos, stock planning and finance source. Reconciled occupied Supabase migration versions with fresh versions for new changes.
-- **Files:** Release migrations, SQL and browser fixtures, README, PROGRESS, progress archive and Supabase contract.
-- **Preferences learned:** None.
-- **Correction sweep:** N/A.
-- **Rework:** Resolved overlapping test changes and retained shop-specific availability estimates.
-- **Validation:** Production build, design lint, 132 JavaScript tests, 13 TypeScript tests and the integrated browser suite passed. Both Supabase projects passed rollback rehearsals and verification of all 45 migrations.
-- **Design review:** No new exceptions. Existing approved Title Case for POS discount labels is recorded in README.
-- **Follow-ups:** GitHub Pages publishes the verified frontend from main. Historical Team 8 posting scripts were not executed as part of the application release.
-
-
-### 2026-12-01: Implement POS tax exemption and verify stockouts (Codex)
-- **What:** Added per-sale exemptions, reservation-aware checkout, and fresh-stock previews for confirmed orders.
-- **Why:** The user requested POS sales tax exemption and end-to-end stockout checks.
-- **How:** Share fresh stock allocations across sales, catalog and inventory. Lock stock items before posting or creating new promises. Browser checks cover payment-time stock changes, shared-stock fulfillment and location-specific inventory stockouts.
-- **Files:** POS and stock migration, typed API, POS, Orders, Inventory, Returns, rollback SQL and browser verification, PROGRESS.
-- **Preferences learned:** Per-sale exemption with staff-entered reason, protect confirmed pickup stock at POS, retain future pickup bookings.
-- **Correction sweep:** N/A.
-- **Rework:** Fixed a conflicting SQL record alias found by the first end-to-end posting check.
-- **Validation:** Production build, typecheck, design lint, 132 JavaScript tests, and browser flows passed. Disposable SQL tests passed for exemptions, discounts, accounting, inventory, portal, BOMs, production, MRP, replenishment, tenant isolation, and both concurrency races. The legacy access suite passed after adding transaction-scoped JWT and user-column compatibility to the local Auth fixture.
-- **Design review:** Design lint passed. Reviewed light and dark at 1440px and 390px. Checked Glazed components and tokens, one primary action per view, status colors with text, sentence-case copy, field labels, shared keyboard focus rings, and accessible names for icon buttons. Verified the exemption reason is hidden in print. No new deviations. The existing approved Title Case for POS discount labels remains documented in README §8.1.
-- **Follow-ups:** Local verification complete. Apply the checkout migration before frontend publishing.
-
-
-### 2026-12-01: Generate supplier codes on save (Codex)
-- **What:** Added automatic per-business codes such as `SUP-00001` and a read-only code in the edit form.
-- **Why:** The user asked for new suppliers to use a consistent generated code.
-- **How:** A database trigger allocates the code from the per-business counter and skips existing codes. The shared form and save call omit the code.
-- **Files:** Supplier form, item API, supplier migration, SQL and browser verification, README, Supabase contract, PROGRESS and progress archive.
-- **Preferences learned:** Numbered supplier codes, recorded in README §8.5.
-- **Correction sweep:** Checked both supplier form entry points, the shared save call, existing code displays and seed callers. The shared form covers list and detail views.
-- **Rework:** None.
-- **Validation:** Production build with typecheck, design lint, browser suite in both themes, supplier rollback SQL, overlapping supplier saves and business isolation passed locally. The migration passed on the original schema and after the published shop-production migration.
-- **Design review:** Design lint and visual checks passed for the New supplier and Edit supplier dialogs in both themes. Both use shared Glazed controls and tokens, one primary save action, sentence-case copy, labeled fields, visible focus, an accessible dialog title and close button, and the shared danger color for validation. Deviations and approved exceptions: none for this change.
-- **Follow-ups:** Apply the migration before frontend publication.
-
-
-
-### 2026-12-01: Adapt estimated costs and payables to current GitHub main (Codex)
-- **What:** Rebased the local cost-account migration and Team 8 historical finance scripts on teammate changes through `2abdec2`, giving the migration the next unused version after product photos. Added term-based ACH settlements for simulated supplier bills, a catch-up for currently overdue invoices and a data rollback script.
-- **Why:** The user requested a fresh pull and local-only adaptation while teammates' updates are preserved.
-- **How:** Kept current auth, MRP, item-photo, and replenishment work. Estimated overhead is paid from cash; supplier bills are paid five days after 30-day terms, while not-yet-due bills remain open. Catch-up uses the normal AP payment RPC and tags its journal rows for precise reversal.
-- **Files:** Cost-account migration, Team 8 estimated-cost, day-simulation, overdue-bill and undo scripts, README, ARCHITECTURE, CONTRACT, PROGRESS and November archive.
-- **Preferences learned:** Keep this cost work local until the user requests online deployment.
-- **Correction sweep:** The Sales report and P&L continue to include direct production labor and packaging consistently.
-- **Rework:** Git autostash found documentation conflicts and a migration timestamp collision with the incoming product-photo migration; resolved using the latest branch docs and a new migration version. Finance changes stay limited to Team 8's simulated suppliers and costs.
-- **Validation:** Fast-forwarded local main from `21a79b2` to `2abdec2`. Manually reviewed payment timing, overdue-only catch-up, cash/AP journal entries, simulation scope and tagged rollback; removed a duplicate variable declaration found in final review. No tests or hosted writes performed.
-- **Design review:** No UI changes or design exceptions.
-- **Follow-ups:** Review the local estimate and payment assumptions before any later deployment.
-
-
-### 2026-12-01: Refresh material plans after local selling changes (Codex)
-- **What:** Added immediate local MRP refresh after successful sales-order creation, fulfillment and cancellation.
-- **Why:** User sees no material-plan change while testing Team 8 sales orders.
-- **How:** Include the whole MRP query domain in the shared successful-selling invalidation; retain existing SQL demand and production consumption rules.
-- **Files:** Shared selling API, focused MRP browser verification, README, PROGRESS and November archive.
-- **Preferences learned:** Successful order changes must refresh the plan without depending on a live socket; recorded in README Â§8.5.
-- **Correction sweep:** Reviewed all helper callers (POS, sales-order create/fulfill/cancel/close and returns), customer checkout and the existing Realtime topic map.
-- **Rework:** Earlier guidance checks used fixed server fixtures and did not exercise an actual order round trip with cached MRP. The new regression exercises that round trip and fails with the old helper.
-- **Validation:** Old helper fails after actual mocked order placement. Patched helper passes all 18 focused scenarios: create/fulfill/cancel and fresh drivers in both themes with Websockets blocked, no cache expiry/polling and no document reload. Production build/typecheck, design lint, 114 JS/13 TS tests and full both-theme browser suite pass. SQL source audit confirms existing demand/consumption rules; no backend migration or live data changes. Pages run 46789410696 succeeded and the served selling API includes the corrected invalidation.
-- **Design review:** No UI or theme changes; existing components and tokens retained.
-- **Follow-ups:** Release complete. Await exact Team 8 order details for any remaining data-specific diagnosis.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
