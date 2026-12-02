@@ -4,22 +4,32 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-PO Summary release is verified from latest main 8cab601: editable per-order terms, days, lead and estimated date with saved print/billing values. PO migration is 20261202000014 because finance owns 00013. PO schema 20261202000014 is deployed and verified on demo (46 migrations) and real (47), before frontend publication. Ingredient planning remains local and unapplied pending the lead-time choice.
-**2026-12-01: Team 8 estimated costs and simulated supplier payments are live.** Persistent Supabase is at migration `20261202000013_sales_summary_direct_cost_periods`. Team 8 has 1,086 estimated expenses totaling $525,708.16 and 783 simulated overdue-bill payments totaling $139,621.75. Ledger cash was $326,643.92 at verification.
+**2026-12-02: Team 8 after-rush inventory is live.** Each shop has a different donut sold out, and apples, blueberries and sprinkles qualify for Auto-replenish. Team 8's estimated costs and simulated supplier payments remain live. Editable purchase-order terms are published in Pages run 46818772107, with migration `20261202000014_purchase_order_terms` verified on both backends.
 
 ## In-flight Work
-- No Team 8 finance deployment work remains. PO Summary backend deployment and verification are complete; main push/Pages verification is pending; no ingredient planning changes are included.
+- The inventory and purchase-order releases are verified. Ingredient planning awaits the lead-time choice.
 
 ## Next Steps
-0. Commit/push the verified PO release to main and verify Pages/live feature.
-1. Retain the private Team 8 finance backup and verification proofs in `.env.tenancy-backups/20261201-team8-finance/`.
+1. Retain the private Team 8 inventory and finance proofs under `.env.tenancy-backups/`.
 2. Upload product photos as needed and configure SMTP before staff invitations.
 
 ## Open Questions for the User
-- No PO Summary questions. Ingredient settings still await the lead-time choice; excluded from this release.
+- Ingredient planning still awaits the lead-time choice.
 - The original failed signup response and specific Team 8 order for diagnosis remain unavailable.
 
 ## Recent Changes
+### 2026-12-02: Set Team 8 inventory after the morning rush (Codex)
+- **What:** Posted three simulated cycle counts covering 42 fresh stock balances across Provo, Orem and Salt Lake.
+- **Why:** The user approved a one-time inventory snapshot with shop-specific sellouts and ingredients to reorder.
+- **How:** Posted ADJ-01122 (Provo), ADJ-01123 (Orem) and ADJ-01124 (Salt Lake) in one transaction using the inventory adjustment workflow.
+- **Files:** README, PROGRESS, December progress archive and private inventory proofs.
+- **Preferences learned:** Use the after-rush scenario for this Team 8 snapshot only.
+- **Correction sweep:** Verified all three shops, customer catalog availability, existing reservations, and company-wide replenishment.
+- **Rework:** Corrected the adjustment argument encoding after the first transaction rolled back. Reconciled the progress log with the published PO Summary release.
+- **Validation:** Staff-facing queries confirmed the three sellouts and orderable suggestions before and after commit and again before the GitHub push. Provo's reservation for 10 Normal Milk remained covered. Inventory and GL both reconciled to $7,452.28. Compared sales, sales orders, purchase orders, production records, settings and other businesses' stock before and after the transaction.
+- **Design review:** No UI files changed.
+- **Follow-ups:** The existing reorder calculation suggests 831 lb of apples, 560 lb of blueberries and 154 lb of sprinkles. The run created no purchase orders.
+
 ### 2026-12-02: Publish editable purchase-order Summary (Codex)
 - **What:** Added editable PO-specific payment terms, days until due, lead time and Expected If Sent Today; saved terms appear in details/print and control bill due dates.
 - **Why:** User requested the editor and asked to push it to GitHub.
@@ -136,20 +146,6 @@ PO Summary release is verified from latest main 8cab601: editable per-order term
 - **Validation:** Old helper fails after actual mocked order placement. Patched helper passes all 18 focused scenarios: create/fulfill/cancel and fresh drivers in both themes with Websockets blocked, no cache expiry/polling and no document reload. Production build/typecheck, design lint, 114 JS/13 TS tests and full both-theme browser suite pass. SQL source audit confirms existing demand/consumption rules; no backend migration or live data changes. Pages run 46789410696 succeeded and the served selling API includes the corrected invalidation.
 - **Design review:** No UI or theme changes; existing components and tokens retained.
 - **Follow-ups:** Release complete. Await exact Team 8 order details for any remaining data-specific diagnosis.
-
-
-### 2026-12-02: Publish product photos to GitHub Pages (Codex)
-- **What:** Pushed commit `1cd04b1` with customer-facing product photos and published it to GitHub Pages.
-- **Why:** The user requested pushing the changes to GitHub and deploying them.
-- **How:** Rebased the feature on current GitHub main, preserving incoming MRP and signup updates. Both real and demo Supabase migrations had already been applied.
-- **Files:** Product photo app components and styles, README, PROGRESS and Supabase migration records.
-- **Preferences learned:** Product images should use the owner's actual product photos; no generated imagery.
-- **Correction sweep:** Preserved concurrent GitHub MRP and customer signup improvements during rebase.
-- **Rework:** Resolved README/PROGRESS conflicts by retaining both feature and incoming release documentation.
-- **Validation:** Push succeeded; Pages run 46786884298 completed successfully; public site returned HTTP 200. Supabase migration histories were previously confirmed on both projects. No local tests run for this deployment.
-- **Design review:** Glazed components and tokens retained; Title Case photo labels use the approved `ds-exception:` documented in README Â§8.1. No other deviations.
-- **Follow-ups:** Upload the shop's actual product images in Items â†’ Details; verify the live photo and customer signup flows.
-
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
