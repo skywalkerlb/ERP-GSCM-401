@@ -4,7 +4,7 @@
 > **Size rules:** no more than 10 entries in Recent Changes and 300 lines. Status sections are snapshots.
 
 ## Current Status
-**2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Frontend publication is pending.
+**2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Source ad4ea57 is live on GitHub Pages (successful run 46785432230); HTTP 200 and the published MRP bundle include all new guidance.
 
 **2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
 
@@ -18,12 +18,11 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Material planning guidance and receiving safeguards are verified and awaiting frontend publication.
 - Customer signup published-site smoke verification remains a prior follow-up.
 
 ## Next Steps
-1. Finish Material planning verification and publish the frontend; verify the live bundle.
-2. Verify customer signup on GitHub Pages after publication.
+1. Check the refreshed Team 8 material-plan message when reviewing its current demand; no business records were changed to manufacture suggestions.
+2. Verify customer signup on GitHub Pages; its publication succeeded in run 46782925529, but a signed-in smoke remains a prior follow-up.
 3. Retain private backups and operation proofs. Replace estimated recipes and costs with measured values, and add street addresses when available.
 4. Configure SMTP before staff invitations.
 
@@ -40,9 +39,9 @@
 - **Preferences learned:** Material planning must explain source inputs and disabled creation; recorded in README §8.5.
 - **Correction sweep:** Reviewed the bulk and per-row MRP actions, empty/filter/error states and existing purchasing inputs; no artificial sales or stock changes.
 - **Rework:** Installed missing seed-test dependencies. Visual review found the empty table clipped guidance on mobile; moved the message outside the scrolling table and gave the horizon selector its own row. No database migration indicated by the SQL audit.
-- **Validation:** Production build/typecheck, design lint, 114 JS and 13 TS tests, full both-theme browser suite and all 16 focused MRP/theme scenarios under the Pages prefix pass. Focused checks verify demand/covered/error states, source navigation, exact shop/central bulk RPCs, forecast blocking and settings retry. No live business writes.
+- **Validation:** Production build/typecheck, design lint, 114 JS and 13 TS tests, full both-theme browser suite and all 16 focused MRP/theme scenarios under the Pages prefix pass. Focused checks verify demand/covered/error states, source navigation, exact shop/central bulk RPCs, forecast blocking and settings retry. No live business writes. Pages run 46785432230 succeeded; public HTTP 200 and new MRP guidance verified in the served bundle.
 - **Design review:** Existing Glazed components/tokens retained. Reviewed desktop and 390px mobile no-demand/shortage screenshots in both themes; header actions and empty-state content fit without clipping. No design exceptions.
-- **Follow-ups:** Publish frontend and verify live assets. Team 8 demand counts remain unconfirmed.
+- **Follow-ups:** Release complete. Current authenticated Team 8 demand counts remain unconfirmed; the new live message explains its specific state.
 
 ### 2026-12-01: Validate customer email signup and recover shop access (Codex)
 - **What:** Added email syntax validation, actionable signup errors and a retry for shop access after Auth creates a session.
