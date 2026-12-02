@@ -5,10 +5,10 @@
 
 ## Current Status
 **2026-12-01: Material planning now explains its automatic suggestions and disabled action.** No demand, no purchased components and supply-covered demand have separate guidance. New Sales Order and Manual Purchase Order open the existing forms. Receiving-setting failures can be retried, and central production requires an active kitchen. No business records were changed. Production build/typecheck, design lint, 114 JS tests, 13 TS tests and full browser checks pass. All 16 focused MRP/theme scenarios and mobile bounds pass. Source ad4ea57 is live on GitHub Pages (successful run 46785432230); HTTP 200 and the published MRP bundle include all new guidance.
-**2026-12-01: Product photo support is deployed to both Supabase projects.** Staff can upload and replace an item photo; catalog cards and cart lines show it, with a placeholder when missing. The real project has migration `20261201000002_product_images`; the public demo has the same migration plus its previously pending, default-off shop-production prerequisite.
+**2026-12-02: Product photos are deployed to both Supabase projects and GitHub Pages.** GitHub Actions run 46786884298 succeeded for commit `1cd04b1`; the public site returns HTTP 200. Staff can upload and replace item photos; customer catalog cards and cart lines show them, with a placeholder when missing. Real and demo projects have migration `20261201000002_product_images`.
 
-- GitHub publication is still pending; pushing main will publish the frontend through Pages.
-- The image bucket serves sellable product photos; manager upload policies and each image path are scoped to business membership and item. Upload authorization does not depend on a custom CORS header.
+- Product image storage and path updates are scoped to business membership and item. The public demo's shop-production prerequisite remains default-off.
+- Actual product photos still need to be uploaded by staff from Items → Details.
 **2026-12-01: Customer signup now validates email syntax and can retry loading shop access with the active session.** Supabase returned HTTP 400 validation_failed for an address accepted by the old form. The original failed response is unavailable.
 
 **2026-12-01: Auto-replenish is fixed on GitHub Pages.** Suggestions are company-wide, and draft purchase orders use the selected receiving shop. The live Team 8 read returned zero suggestions for the default filters.
@@ -21,8 +21,7 @@
 - Source commit 406284e is published; GitHub Pages run 46767961438 succeeded. Live browser inventory/settings show only the three cities and allow new shops. Both-theme browser tests, build/typecheck/design lint, 113 JS and 13 TS tests pass. Local shop, kit, production report and MRP rollback suites pass. Authenticated Team 8-only live rollback verification covers shop production, ingredient consumption, shortage rollback, receiving, new-shop/kitchen rules and per-shop bake plans.
 
 ## In-flight Work
-- Customer signup published-site smoke verification remains a prior follow-up.
-- Product photo frontend publication and Pages verification remain in flight.
+- Verify product photo upload/display and customer signup on the published site.
 
 ## Next Steps
 1. Verify product photo upload/display and complete the outstanding customer signup smoke on GitHub Pages.
@@ -35,6 +34,18 @@
 - The Supabase response for the original failed customer signup is unavailable.
 
 ## Recent Changes
+### 2026-12-02: Publish product photos to GitHub Pages (Codex)
+- **What:** Pushed commit `1cd04b1` with customer-facing product photos and published it to GitHub Pages.
+- **Why:** The user requested pushing the changes to GitHub and deploying them.
+- **How:** Rebased the feature on current GitHub main, preserving incoming MRP and signup updates. Both real and demo Supabase migrations had already been applied.
+- **Files:** Product photo app components and styles, README, PROGRESS and Supabase migration records.
+- **Preferences learned:** Product images should use the owner's actual product photos; no generated imagery.
+- **Correction sweep:** Preserved concurrent GitHub MRP and customer signup improvements during rebase.
+- **Rework:** Resolved README/PROGRESS conflicts by retaining both feature and incoming release documentation.
+- **Validation:** Push succeeded; Pages run 46786884298 completed successfully; public site returned HTTP 200. Supabase migration histories were previously confirmed on both projects. No local tests run for this deployment.
+- **Design review:** Glazed components and tokens retained; Title Case photo labels use the approved `ds-exception:` documented in README §8.1. No other deviations.
+- **Follow-ups:** Upload the shop's actual product images in Items → Details; verify the live photo and customer signup flows.
+
 ### 2026-12-01: Clarify automatic material plans and blocked purchasing (Codex)
 - **What:** Added demand-specific empty states, visible disabled-action reasons, New Sales Order and Manual Purchase Order links.
 - **Why:** Team 8 showed no planned orders and the user could not find how to create them.
@@ -142,18 +153,6 @@
 - **Validation:** Build/design lint, 113 JS/13 TS tests and full both-theme/mobile browser suite pass. Real/demo production/MRP/BOM/discount/customer/access/isolation rollback checks pass; 84 demo and 79 real accounting/security checks pass. Actual cashier checkout verifies totals/stock/GL and stale-code rollback. All six live demo roles and updated APIs pass. All 39 migrations applied to both projects. Pages run 46571981494 succeeded; live site returns 200 and assets verify navigation/discount/email-signup updates. Obsolete installation bootstrap suite is superseded by tenant registration coverage.
 - **Design review:** Shared Glazed components/tokens retained; documented Title Case exceptions include discount controls.
 - **Follow-ups:** Release complete. Retain private backups and safety copies; SMTP remains an existing operational follow-up.
-
-### 2026-11-30: Accept email addresses for customer signup (Codex)
-- **What:** Allow email or username signup with normalized email sign-in and updated field guidance.
-- **Why:** The user requested email addresses as usernames while retaining regular usernames.
-- **How:** Send real email identities directly to Auth, preserving internal username identities, customer roles and business selection. Reserved internal email signup is rejected; no migration needed.
-- **Files:** Shared identity helper, useAuth, AuthPages, auth tests, README, architecture, CONTRACT, PROGRESS and archive.
-- **Preferences learned:** Email or username signup; recorded in README §8.5.
-- **Correction sweep:** Updated current signup requirements throughout code and documentation; historical migrations/logs retained.
-- **Rework:** Browser fixture now resolves the shop before opening signup and handles required-field labels; system Chrome substitutes for missing Playwright browser.
-- **Validation:** 102 JS tests, production build (including typecheck), design lint and full mocked browser suite pass. Signup request/duplicate-error coverage and visual review pass in both themes on desktop/mobile using system Chrome outside the sandbox. Hosted signup was not mutated.
-- **Design review:** Existing Glazed TextField and tokens retained; both themes reviewed at 1440px and 390px without overflow. No design exceptions.
-- **Follow-ups:** Local only; no publication requested.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`
