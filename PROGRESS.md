@@ -7,7 +7,7 @@
 **2026-12-01.** POS tax exemption, stockout handling, and supplier numbering are included in this release. Both Supabase projects have all 45 migrations, including checkout, supplier numbering and finance accounts. Team 8 shop operations, customer signup, product photos, and material planning refresh are published. Team 8 historical finance scripts remain available for separately authorized data operations.
 
 ## In-flight Work
-- No pending application or database work for this release. GitHub Pages publishes from main.
+- No pending application or database work for this release. GitHub Pages published e892275 in run 46802863293.
 
 ## Next Steps
 1. Upload product photos as needed and configure SMTP before staff invitations.
@@ -16,6 +16,18 @@
 - The original failed signup response and specific Team 8 order for diagnosis remain unavailable.
 
 ## Recent Changes
+### 2026-12-01: Complete the release design review (Codex)
+- **What:** Rechecked the published release against the Glazed checklist and restored the approved product-photo labels to README §8.1.
+- **Why:** The release merge had omitted the existing product-photo exception entry.
+- **How:** Compared the marked source and the wording in the original product-photo commit. Retained the existing UI.
+- **Files:** README, PROGRESS and progress archive.
+- **Preferences learned:** None.
+- **Correction sweep:** Compared all source design exceptions with README §8.1.
+- **Rework:** Restored one omitted existing approval.
+- **Validation:** Full design lint passed on published commit e892275. Integrated browser verification passed in both themes.
+- **Design review:** Checked Glazed tokens and components, one primary action per view, status colors and text, sentence-case copy, visible labels and focus rings, and accessible icon controls. No new deviations. Existing approved wording includes Title Case for POS discount controls, product-photo controls and supplier metrics, the QTY Recieved heading, and Barcode Labels capitalization.
+- **Follow-ups:** Documentation correction only. No Supabase changes required.
+
 ### 2026-12-01: Integrate pending ERP release (Codex)
 - **What:** Combined POS exemption, checkout stock protection, supplier numbering and the AI hook repair with current GitHub main.
 - **Why:** The user requested publishing all pending work.
@@ -123,18 +135,6 @@
 - **Validation:** Live Auth returned HTTP 400 with validation_failed for malformed syntax. Disposable hosted email and username signup returned sessions, and synthetic accounts were cleaned up. The signup-only release passed the production build, design lint, all 114 JavaScript tests and the full browser suite under the GitHub Pages base path.
 - **Design review:** Reviewed field validation and shop retry in both themes at desktop and mobile widths. The shared Glazed Alert, Button and TextField use their existing styles and tokens. No design exceptions.
 - **Follow-ups:** Verify published behavior. The original failed response remains unavailable.
-
-### 2026-12-01: Add customer-facing product photos (Codex)
-- **What:** Added item photo upload/replacement, customer catalog/cart display and placeholder, plus the business-scoped public storage bucket, customer image RPC and role-checked photo-path update RPC.
-- **Why:** Customers need to see photos of the products offered.
-- **How:** One public product image per item, owner/admin/manager upload, strict business/item path checks, JPEG/PNG/WebP up to 5 MB. Photo updates use a narrow RPC because existing item-row writes are manager-only; replacement upload metadata allows immediate revalidation.
-- **Files:** Item editor, product photo component, customer catalog/cart, items and portal CSS, domain types, RPC, migration, README and CONTRACT.
-- **Preferences learned:** Use owner-provided product photos; no generated product imagery.
-- **Correction sweep:** N/A.
-- **Rework:** None.
-- **Validation:** Production migration applied; demo migrations 20261201000001 (default-off prerequisite) and 20261201000002 applied. Remote migration histories confirmed. `sh scripts/check-design.sh --all` passed; no tests were run locally.
-- **Design review:** Glazed Button/Alert and token-based surfaces, borders and radii; tokens work in both themes. Title Case photo labels follow the user preference, marked `ds-exception:` and logged in README Â§8.1. No other deviations.
-- **Follow-ups:** Push frontend changes to GitHub main and verify Pages.
 
 ## Archive Index
 - `docs/progress-archive/2026-11.md`

@@ -171,6 +171,7 @@ The approved schema, RPCs, reporting views, seed model and security decisions ar
 **Design exceptions** (approved one-offs that break the design system; each is also marked `ds-exception:` in code):
 | Date | File / place | What | User's words |
 |---|---|---|---|
+| 2026-12-01 | Item editor product photo section and actions | Title Case Product Photo, Upload Photo, Replace Photo and Uploading Photo; marked `ds-exception:` in source. | "Update names with capitals always" |
 | 2026-11-30 | Discount management page/sidebar and POS discount control names | Title Case UI names, including Discount Codes, Manual Discount Override, Discount Code, Discount Type, Percent Off and Dollars Off; marked `ds-exception:` in POS source. | "Update names with capitals always" |
 | 2026-11-30 | Supplier scorecard/detail metric names | Title Case Average Actual Lead Time, Fill Rate and On-Time Orders; marked `ds-exception:` in source. | "Update names with capitals always" |
 | 2026-11-30 | PO Receipt history quantity column | Exact heading “QTY Recieved”; marked `ds-exception:` in source. | "Please name it QTY Recieved" |
